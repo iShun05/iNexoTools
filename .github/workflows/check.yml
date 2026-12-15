@@ -21,4 +21,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
       - run: cargo test --locked
+      - if: runner.os == 'macOS'
+        run: |
+          xcrun swiftc -typecheck scripts/PinBridge.swift
+          xcrun swiftc -typecheck scripts/ocr-macos.swift
       - run: node --test tests/editor.test.mjs

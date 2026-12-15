@@ -1,6 +1,6 @@
 [package]
-name = "inexoscreenshot"
-version = "0.2.0"
+name = "inexotools"
+version = "0.3.0"
 edition = "2021"
 publish = false
 build = "build.rs"

@@ -1,7 +1,7 @@
 <div align="center">
   <img src="icons/app.png" alt="" width="90">
-  <h1>iNexoScreenshot</h1>
-  <p>Recorta y anota capturas sin subirlas a ningún sitio.</p>
+  <h1>iNexoTools</h1>
+  <p>Captura, anota y mantén una ventana a la vista sin subir nada.</p>
 </div>
 
 App personal de escritorio. El backend está escrito en Rust con Tauri; la interfaz usa el WebView incluido en el sistema, sin servir páginas remotas ni cargar recursos externos. No es un fork de Flameshot.
@@ -11,6 +11,10 @@ App personal de escritorio. El backend está escrito en Rust con Tauri; la inter
 En macOS, pulsa el icono de esquinas punteadas en la barra superior derecha. No aparece en el Dock. **Capturar área** y **Extraer texto de un área** están en el primer nivel. **Capturas** agrupa ventana, pantalla principal y temporizador de 5 s; **Grabación** inicia vídeo. **Abrir editor** queda como opción secundaria.
 
 El editor permite importar o pegar una imagen, recortar, poner flechas, marcos, lápiz, texto o un recuadro opaco, deshacer, copiar al portapapeles y exportar PNG. El área tapada se aplana en la imagen exportada; la imagen original sigue disponible en la sesión hasta cerrar la app.
+
+### Ventana encima (macOS)
+
+Abre **Ventana encima → Fijar ventana encima…** desde el icono y elige una ventana visible. iNexoTools muestra una copia flotante en directo y movible, no cambia el nivel de la ventana original. Para cerrarla usa **Quitar ventana fijada**. Necesita el permiso de Grabación de pantalla de macOS; no usa Accesibilidad, no graba audio y no guarda el contenido. Esta opción no está disponible en Windows ni Linux.
 
 ### Qué ofrece cada sistema
 
@@ -36,6 +40,6 @@ node --test tests/*.test.mjs
 cargo run --locked -- --editor
 ```
 
-En macOS, usa el paquete generado por `scripts/bundle-macos.sh /ruta/nueva/iNexoScreenshot.app` para probar también Vision. Este script empaqueta una compilación local para uso personal. Esa compilación no es un instalador notarizado para redistribución. No se recomienda desactivar Gatekeeper. El resto de sistemas puede ejecutar su compilación local; las comprobaciones automatizadas no sustituyen una prueba de captura con una sesión gráfica real.
+En macOS, usa el paquete generado por `scripts/bundle-macos.sh /ruta/nueva/iNexoTools.app` para probar también Vision. Este script empaqueta una compilación local para uso personal. Esa compilación no es un instalador notarizado para redistribución. No se recomienda desactivar Gatekeeper. El resto de sistemas puede ejecutar su compilación local; las comprobaciones automatizadas no sustituyen una prueba de captura con una sesión gráfica real.
 
 Los atajos globales de macOS quedan intactos; el editor admite deshacer con ⌘/Ctrl+Z. La captura se inicia desde el menú o el botón **Capturar área**.

@@ -61,10 +61,10 @@ pub async fn native_capture(window: tauri::WebviewWindow, mode: String) -> Resul
         {
             let uri = match mode {
                 Mode::Area | Mode::Ocr => {
-                    "ms-screenclip://capture/image?rectangle&user-agent=iNexoScreenshot"
+                    "ms-screenclip://capture/image?rectangle&user-agent=iNexoTools"
                 }
-                Mode::Window => "ms-screenclip://capture/image?window&user-agent=iNexoScreenshot",
-                Mode::Free => "ms-screenclip://capture/image?freeform&user-agent=iNexoScreenshot",
+                Mode::Window => "ms-screenclip://capture/image?window&user-agent=iNexoTools",
+                Mode::Free => "ms-screenclip://capture/image?freeform&user-agent=iNexoTools",
                 Mode::Toolbar => "ms-screenclip:",
                 _ => return Err("Modo nativo no disponible.".into()),
             };
@@ -256,7 +256,13 @@ pub async fn record(window: tauri::WebviewWindow, whole: bool) -> Result<String,
     #[cfg(target_os = "windows")]
     {
         let _ = whole;
-        let r=tauri::async_runtime::spawn_blocking(||snipping("ms-screenclip://capture/video?user-agent=iNexoScreenshot&enabledModes=RectangleRecord")).await.map_err(|e|e.to_string())?;
+        let r = tauri::async_runtime::spawn_blocking(|| {
+            snipping(
+                "ms-screenclip://capture/video?user-agent=iNexoTools&enabledModes=RectangleRecord",
+            )
+        })
+        .await
+        .map_err(|e| e.to_string())?;
         return match r {
             Ok(true) => Ok("Guarda el vídeo en Recortes de Windows.".into()),
             _ => {

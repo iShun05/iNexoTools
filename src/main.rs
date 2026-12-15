@@ -4,6 +4,8 @@
 )]
 
 mod modes;
+#[cfg(target_os = "macos")]
+mod pin;
 use modes::Mode;
 
 use std::{
@@ -192,7 +194,7 @@ async fn capture(window: tauri::WebviewWindow, mode: String) -> Result<Response,
     window.hide().map_err(|e| e.to_string())?;
     let result = tauri::async_runtime::spawn_blocking(move || {
         std::thread::sleep(std::time::Duration::from_millis(350));
-        let folder = tempfile::Builder::new().prefix("iNexoScreenshot-").tempdir_in(capture_folder()?)
+        let folder = tempfile::Builder::new().prefix("iNexoTools-").tempdir_in(capture_folder()?)
             .map_err(|e| e.to_string())?;
         let file = folder.path().join("capture.png");
         let done = capture_system(&file,mode)?;
@@ -342,16 +344,27 @@ fn main() {
             let divider = PredefinedMenuItem::separator(app)?;
             let paste = item("paste", "Pegar imagen")?;
             let edit = item("edit", "Abrir editor")?;
-            let quit = item("quit", "Salir de iNexoScreenshot")?;
+            let quit = item("quit", "Salir de iNexoTools")?;
+            #[cfg(target_os = "macos")]
+            let menu = {
+                let pin = item("pin-window", "Fijar ventana encima…")?;
+                let clear = item("pin-clear", "Quitar ventana fijada")?;
+                let above = Submenu::with_items(app, "Ventana encima", true, &[&pin, &clear])?;
+                Menu::with_items(
+                    app,
+                    &[
+                        &area, &capture, &ocr, &record, &above, &divider, &paste, &edit, &quit,
+                    ],
+                )?
+            };
+            #[cfg(not(target_os = "macos"))]
             let menu = Menu::with_items(
                 app,
                 &[
                     &area, &capture, &ocr, &record, &divider, &paste, &edit, &quit,
                 ],
             )?;
-            let tray = TrayIconBuilder::new()
-                .tooltip("iNexoScreenshot")
-                .menu(&menu);
+            let tray = TrayIconBuilder::new().tooltip("iNexoTools").menu(&menu);
             #[cfg(target_os = "macos")]
             let tray_image = tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))?;
             #[cfg(target_os = "macos")]
@@ -366,6 +379,20 @@ fn main() {
                         return;
                     }
                     app.exit(0);
+                }
+                #[cfg(target_os = "macos")]
+                id @ ("pin-window" | "pin-clear") => {
+                    let result = if id == "pin-window" {
+                        pin::choose()
+                    } else {
+                        pin::clear()
+                    };
+                    if let Err(message) = result {
+                        if let Some(window) = app.get_webview_window("main") {
+                            show(&window);
+                            let _ = window.emit("tray-notice", message);
+                        }
+                    }
                 }
                 "record-stop" => {
                     let _ = modes::stop_recording();
@@ -397,7 +424,7 @@ fn main() {
             Ok(())
         })
         .run(tauri::generate_context!())
-        .expect("No se pudo iniciar iNexoScreenshot");
+        .expect("No se pudo iniciar iNexoTools");
 }
 
 #[cfg(test)]

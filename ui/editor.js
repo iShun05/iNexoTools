@@ -142,3 +142,5 @@ window.__TAURI__.event.listen('tray-action',({payload})=>{
   else take(payload);
 }).catch(e=>setStatus(String(e)));
 document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'&&!$('text-dialog').open){e.preventDefault();undo();}});
+
+window.__TAURI__.event.listen("tray-notice",({payload})=>setStatus(String(payload))).catch(e=>setStatus(String(e)));
