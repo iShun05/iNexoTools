@@ -212,6 +212,7 @@ static LINUX_RECORDER: AtomicBool = AtomicBool::new(false);
 #[cfg(target_os = "linux")]
 static RECORDER: std::sync::Mutex<Option<std::process::Child>> = std::sync::Mutex::new(None);
 
+#[cfg(not(target_os = "macos"))]
 pub fn stop_recording() -> Result<(), String> {
     #[cfg(target_os = "linux")]
     {
@@ -314,6 +315,34 @@ pub async fn record(window: tauri::WebviewWindow, whole: bool) -> Result<String,
         result
     }
 }
+#[cfg(target_os = "macos")]
+pub async fn mac_record(app: tauri::AppHandle, whole: bool) -> Result<(), String> {
+    if VIDEO_ACTIVE.swap(true, Ordering::AcqRel) {
+        return Err("Ya hay una grabación abierta.".into());
+    }
+    let _guard = VideoGuard;
+    let dst = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .add_filter("Vídeo", &["mov"])
+            .set_file_name("grabacion.mov")
+            .blocking_save_file()
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    let Some(dst) = dst else {
+        return Ok(());
+    };
+    let dst = dst.into_path().map_err(|e| e.to_string())?;
+    if dst.exists() {
+        return Err("Ya hay un archivo con ese nombre. Elige otro.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || record_to(&dst, whole))
+        .await
+        .map_err(|e| e.to_string())??;
+    Ok(())
+}
+
 #[cfg(not(target_os = "windows"))]
 fn save_video(from: &Path, to: &Path) -> Result<String, String> {
     let mut input = fs::File::open(from).map_err(|_| "No se produjo un vídeo.")?;

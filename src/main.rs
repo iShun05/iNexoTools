@@ -3,10 +3,14 @@
     windows_subsystem = "windows"
 )]
 
+#[cfg(target_os = "macos")]
+mod mac_menu;
 mod modes;
 #[cfg(target_os = "macos")]
 mod pin;
 use modes::Mode;
+#[cfg(not(target_os = "macos"))]
+use tauri::Emitter;
 
 use std::{
     fs,
@@ -18,7 +22,7 @@ use tauri::{
     ipc::Response,
     menu::{Menu, MenuItem, PredefinedMenuItem, Submenu},
     tray::TrayIconBuilder,
-    Emitter, Manager, WindowEvent,
+    Manager, WindowEvent,
 };
 use tauri_plugin_dialog::DialogExt;
 
@@ -194,24 +198,35 @@ async fn capture(window: tauri::WebviewWindow, mode: String) -> Result<Response,
     window.hide().map_err(|e| e.to_string())?;
     let result = tauri::async_runtime::spawn_blocking(move || {
         std::thread::sleep(std::time::Duration::from_millis(350));
-        let folder = tempfile::Builder::new().prefix("iNexoTools-").tempdir_in(capture_folder()?)
-            .map_err(|e| e.to_string())?;
-        let file = folder.path().join("capture.png");
-        let done = capture_system(&file,mode)?;
-        if !done || !file.is_file() {
-            #[cfg(target_os = "macos")]
-            return Err("Captura cancelada o bloqueada. Si es la primera vez, revisa el permiso de Grabación de pantalla.".into());
-            #[cfg(not(target_os = "macos"))]
-            return Err("Captura cancelada o no disponible en este escritorio.".into());
-        }
-        let meta = fs::metadata(&file).map_err(|e| e.to_string())?;
-        if meta.len() > MAX_BYTES as u64 { return Err("La captura supera 64 MB.".into()); }
-        let data = fs::read(file).map_err(|e| e.to_string())?;
-        if !data.starts_with(b"\x89PNG\r\n\x1a\n") { return Err("El capturador no devolvió un PNG.".into()); }
-        Ok(Response::new(data))
-    }).await;
+        image_bytes(mode).map(Response::new)
+    })
+    .await;
     show(&window);
     result.map_err(|e| e.to_string())?
+}
+
+fn image_bytes(mode: Mode) -> Result<Vec<u8>, String> {
+    let folder = tempfile::Builder::new()
+        .prefix("iNexoTools-")
+        .tempdir_in(capture_folder()?)
+        .map_err(|e| e.to_string())?;
+    let file = folder.path().join("capture.png");
+    let done = capture_system(&file, mode)?;
+    if !done || !file.is_file() {
+        #[cfg(target_os = "macos")]
+            return Err("Captura cancelada o bloqueada. Si es la primera vez, revisa el permiso de Grabación de pantalla.".into());
+        #[cfg(not(target_os = "macos"))]
+        return Err("Captura cancelada o no disponible en este escritorio.".into());
+    }
+    let meta = fs::metadata(&file).map_err(|e| e.to_string())?;
+    if meta.len() > MAX_BYTES as u64 {
+        return Err("La captura supera 64 MB.".into());
+    }
+    let data = fs::read(file).map_err(|e| e.to_string())?;
+    if !data.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Err("El capturador no devolvió un PNG.".into());
+    }
+    Ok(data)
 }
 
 fn valid_png(data: &[u8]) -> Result<(), String> {
@@ -315,55 +330,54 @@ fn main() {
         .setup(|app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
-            let item = |id, text| MenuItem::with_id(app, id, text, true, None::<&str>);
-            let area = item("area", "Capturar área")?;
-            let window = item("window", "Capturar ventana")?;
-            let full = item("full", "Capturar pantalla")?;
-            let delay = item("delay", "Capturar en 5 segundos")?;
-            #[cfg(target_os = "windows")]
-            let more = item("free", "Recorte a mano alzada")?;
             #[cfg(target_os = "macos")]
-            let more = item("toolbar", "Barra de captura de macOS…")?;
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
-            let capture =
-                Submenu::with_items(app, "Capturas", true, &[&window, &full, &delay, &more])?;
-            #[cfg(target_os = "linux")]
-            let capture = Submenu::with_items(app, "Capturas", true, &[&window, &full, &delay])?;
-            let ocr = item("ocr", "Extraer texto de un área")?;
-            let rec = item("record", "Grabar un área…")?;
-            #[cfg(not(target_os = "windows"))]
-            let rec_full = item("record-full", "Grabar pantalla completa…")?;
-            #[cfg(target_os = "linux")]
-            let stop = item("record-stop", "Detener grabación")?;
-            #[cfg(target_os = "linux")]
-            let record = Submenu::with_items(app, "Grabación", true, &[&rec, &rec_full, &stop])?;
-            #[cfg(target_os = "macos")]
-            let record = Submenu::with_items(app, "Grabación", true, &[&rec, &rec_full])?;
-            #[cfg(target_os = "windows")]
-            let record = Submenu::with_items(app, "Grabación", true, &[&rec])?;
-            let divider = PredefinedMenuItem::separator(app)?;
-            let paste = item("paste", "Pegar imagen")?;
-            let edit = item("edit", "Abrir editor")?;
-            let quit = item("quit", "Salir de iNexoTools")?;
-            #[cfg(target_os = "macos")]
+            let menu = mac_menu::menu(app)?;
+            #[cfg(not(target_os = "macos"))]
             let menu = {
-                let pin = item("pin-window", "Fijar ventana encima…")?;
-                let clear = item("pin-clear", "Quitar ventana fijada")?;
-                let above = Submenu::with_items(app, "Ventana encima", true, &[&pin, &clear])?;
-                Menu::with_items(
+                let cfg = app
+                    .config()
+                    .app
+                    .windows
+                    .iter()
+                    .find(|w| w.label == "main")
+                    .ok_or("Falta configuración del editor")?;
+                tauri::WebviewWindowBuilder::from_config(app, cfg)?.build()?;
+                let item = |id, text| MenuItem::with_id(app, id, text, true, None::<&str>);
+                let area = item("area", "Capturar área")?;
+                let window = item("window", "Capturar ventana")?;
+                let full = item("full", "Capturar pantalla")?;
+                let delay = item("delay", "Capturar en 5 segundos")?;
+                #[cfg(target_os = "windows")]
+                let more = item("free", "Recorte a mano alzada")?;
+                #[cfg(target_os = "windows")]
+                let capture =
+                    Submenu::with_items(app, "Capturas", true, &[&window, &full, &delay, &more])?;
+                #[cfg(target_os = "linux")]
+                let capture =
+                    Submenu::with_items(app, "Capturas", true, &[&window, &full, &delay])?;
+                let ocr = item("ocr", "Extraer texto de un área")?;
+                let rec = item("record", "Grabar un área…")?;
+                #[cfg(not(target_os = "windows"))]
+                let rec_full = item("record-full", "Grabar pantalla completa…")?;
+                #[cfg(target_os = "linux")]
+                let stop = item("record-stop", "Detener grabación")?;
+                #[cfg(target_os = "linux")]
+                let record =
+                    Submenu::with_items(app, "Grabación", true, &[&rec, &rec_full, &stop])?;
+                #[cfg(target_os = "windows")]
+                let record = Submenu::with_items(app, "Grabación", true, &[&rec])?;
+                let divider = PredefinedMenuItem::separator(app)?;
+                let paste = item("paste", "Pegar imagen")?;
+                let edit = item("edit", "Abrir editor")?;
+                let quit = item("quit", "Salir de iNexoTools")?;
+                let menu = Menu::with_items(
                     app,
                     &[
-                        &area, &capture, &ocr, &record, &above, &divider, &paste, &edit, &quit,
+                        &area, &capture, &ocr, &record, &divider, &paste, &edit, &quit,
                     ],
-                )?
+                )?;
+                menu
             };
-            #[cfg(not(target_os = "macos"))]
-            let menu = Menu::with_items(
-                app,
-                &[
-                    &area, &capture, &ocr, &record, &divider, &paste, &edit, &quit,
-                ],
-            )?;
             let tray = TrayIconBuilder::new().tooltip("iNexoTools").menu(&menu);
             #[cfg(target_os = "macos")]
             let tray_image = tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))?;
@@ -381,27 +395,18 @@ fn main() {
                     app.exit(0);
                 }
                 #[cfg(target_os = "macos")]
-                id @ ("pin-window" | "pin-clear") => {
-                    let result = if id == "pin-window" {
-                        pin::choose()
-                    } else {
-                        pin::clear()
-                    };
-                    if let Err(message) = result {
-                        if let Some(window) = app.get_webview_window("main") {
-                            show(&window);
-                            let _ = window.emit("tray-notice", message);
-                        }
-                    }
-                }
+                id => mac_menu::dispatch(app, id),
+                #[cfg(not(target_os = "macos"))]
                 "record-stop" => {
                     let _ = modes::stop_recording();
                 }
+                #[cfg(not(target_os = "macos"))]
                 "edit" => {
                     if let Some(w) = app.get_webview_window("main") {
                         show(&w);
                     }
                 }
+                #[cfg(not(target_os = "macos"))]
                 id @ ("area" | "window" | "full" | "delay" | "ocr" | "toolbar" | "free"
                 | "record" | "record-full" | "paste") => {
                     if let Some(w) = app.get_webview_window("main") {
@@ -411,9 +416,11 @@ fn main() {
                         let _ = w.emit("tray-action", id);
                     }
                 }
+                #[cfg(not(target_os = "macos"))]
                 _ => {}
             })
             .build(app)?;
+            #[cfg(not(target_os = "macos"))]
             if std::env::args().any(|a| a == "--editor")
                 || cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_none()
             {

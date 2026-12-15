@@ -6,15 +6,15 @@
 
 App personal de escritorio. El backend está escrito en Rust con Tauri; la interfaz usa el WebView incluido en el sistema, sin servir páginas remotas ni cargar recursos externos. No es un fork de Flameshot.
 
-### Menú rápido
+### Menú rápido en macOS
 
-En macOS, pulsa el icono de esquinas punteadas en la barra superior derecha. No aparece en el Dock. **Capturar área** y **Extraer texto de un área** están en el primer nivel. **Capturas** agrupa ventana, pantalla principal y temporizador de 5 s; **Grabación** inicia vídeo. **Abrir editor** queda como opción secundaria.
+Pulsa la **caja de herramientas** de la barra superior derecha. iNexoTools no abre una ventana principal ni aparece en el Dock. Copia un área, una ventana o la pantalla al portapapeles, guarda un recorte en PNG, copia texto mediante OCR o graba vídeo desde el menú. **Permiso de captura…** abre el control de privacidad de macOS. El permiso permite capturar contenido de la pantalla; la app solo lo usa al pedir una captura, una grabación o una vista en directo.
 
-El editor permite importar o pegar una imagen, recortar, poner flechas, marcos, lápiz, texto o un recuadro opaco, deshacer, copiar al portapapeles y exportar PNG. El área tapada se aplana en la imagen exportada; la imagen original sigue disponible en la sesión hasta cerrar la app.
+**Paneles flotantes → Abrir nota flotante** abre una nota real y editable, guardada solo en este Mac. Puedes moverla, redimensionarla y escribir con ella por encima de otras ventanas; macOS decide la superposición en algunos modos de pantalla completa. No requiere permisos de captura.
 
-### Ventana encima (macOS)
+**Paneles flotantes → Mostrar ventana como vista en directo…** sirve para ver otra ventana, no para escribir en ella. iNexoTools no cambia el nivel ni redirige el teclado a otra app en un Space de pantalla completa. Si necesitas interactuar con dos apps originales, usa Split View o coloca ambas en el mismo escritorio.
 
-Abre **Ventana encima → Fijar ventana encima…** desde el icono y elige una ventana visible. iNexoTools muestra una copia flotante en directo y movible, no cambia el nivel de la ventana original. Para cerrarla usa **Quitar ventana fijada**. Necesita el permiso de Grabación de pantalla de macOS; no usa Accesibilidad, no graba audio y no guarda el contenido. Esta opción no está disponible en Windows ni Linux.
+En Windows y Linux, el editor opcional permite importar y pegar imágenes, recortar, dibujar, copiar y exportar PNG; la captura disponible depende del escritorio.
 
 ### Qué ofrece cada sistema
 
@@ -37,9 +37,9 @@ Usa Rust estable y los [requisitos de Tauri 2](https://v2.tauri.app/start/prereq
 ```sh
 cargo test --locked
 node --test tests/*.test.mjs
-cargo run --locked -- --editor
+cargo run --locked -- --editor  # abre el editor solo en Windows y Linux
 ```
 
 En macOS, usa el paquete generado por `scripts/bundle-macos.sh /ruta/nueva/iNexoTools.app` para probar también Vision. Este script empaqueta una compilación local para uso personal. Esa compilación no es un instalador notarizado para redistribución. No se recomienda desactivar Gatekeeper. El resto de sistemas puede ejecutar su compilación local; las comprobaciones automatizadas no sustituyen una prueba de captura con una sesión gráfica real.
 
-Los atajos globales de macOS quedan intactos; el editor admite deshacer con ⌘/Ctrl+Z. La captura se inicia desde el menú o el botón **Capturar área**.
+Los atajos globales de macOS quedan intactos; el editor admite deshacer con ⌘/Ctrl+Z. En Mac, todas las acciones se inician desde el menú de la barra.

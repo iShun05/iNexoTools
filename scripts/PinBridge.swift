@@ -194,3 +194,18 @@ private final class PinFrames: NSObject, SCStreamOutput, SCStreamDelegate {
         DispatchQueue.main.async { [weak self] in self?.onEnd?() }
     }
 }
+
+@_cdecl("inexo_capture_allowed")
+public func inexoCaptureAllowed() -> Int32 {
+    CGPreflightScreenCaptureAccess() ? 1 : 0
+}
+
+@_cdecl("inexo_capture_settings")
+public func inexoCaptureSettings() {
+    DispatchQueue.main.async {
+        if !CGPreflightScreenCaptureAccess() { _ = CGRequestScreenCaptureAccess() }
+        if let page = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+            NSWorkspace.shared.open(page)
+        }
+    }
+}

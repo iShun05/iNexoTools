@@ -9,6 +9,9 @@ use std::{
 struct PinBridge {
     choose: unsafe extern "C" fn(),
     clear: unsafe extern "C" fn(),
+    note: unsafe extern "C" fn(),
+    prefs: unsafe extern "C" fn(),
+    allowed: unsafe extern "C" fn() -> c_int,
 }
 
 #[cfg(target_os = "macos")]
@@ -35,13 +38,24 @@ fn bridge() -> Result<&'static PinBridge, &'static str> {
                 }
                 let choose = dlsym(handle, c"inexo_pin_choose".as_ptr());
                 let clear = dlsym(handle, c"inexo_pin_clear".as_ptr());
-                if choose.is_null() || clear.is_null() {
+                let note = dlsym(handle, c"inexo_note_open".as_ptr());
+                let prefs = dlsym(handle, c"inexo_capture_settings".as_ptr());
+                let allowed = dlsym(handle, c"inexo_capture_allowed".as_ptr());
+                if [choose, clear, note, prefs, allowed]
+                    .iter()
+                    .any(|p| p.is_null())
+                {
                     dlclose(handle);
                     return None;
                 }
                 Some(PinBridge {
                     choose: std::mem::transmute::<*mut c_void, unsafe extern "C" fn()>(choose),
                     clear: std::mem::transmute::<*mut c_void, unsafe extern "C" fn()>(clear),
+                    note: std::mem::transmute::<*mut c_void, unsafe extern "C" fn()>(note),
+                    prefs: std::mem::transmute::<*mut c_void, unsafe extern "C" fn()>(prefs),
+                    allowed: std::mem::transmute::<*mut c_void, unsafe extern "C" fn() -> c_int>(
+                        allowed,
+                    ),
                 })
             }
         })
@@ -62,4 +76,20 @@ pub fn clear() -> Result<(), &'static str> {
         (bridge()?.clear)();
     }
     Ok(())
+}
+
+pub fn note() -> Result<(), &'static str> {
+    unsafe {
+        (bridge()?.note)();
+    }
+    Ok(())
+}
+pub fn prefs() -> Result<(), &'static str> {
+    unsafe {
+        (bridge()?.prefs)();
+    }
+    Ok(())
+}
+pub fn allowed() -> Result<bool, &'static str> {
+    Ok(unsafe { (bridge()?.allowed)() } != 0)
 }
