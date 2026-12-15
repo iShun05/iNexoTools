@@ -1,0 +1,101 @@
+import {region, draw} from './geometry.mjs';
+
+const $ = id => document.getElementById(id);
+const invoke = window.__TAURI__.core.invoke;
+const canvas=$('canvas'), ctx=canvas.getContext('2d',{alpha:false});
+let base=null, tool='arrow', drag=null, busy=false, history=[], marks=[];
+const setStatus = s => $('status').textContent=s;
+const pos = e => {
+  const box=canvas.getBoundingClientRect();
+  return {x:Math.min(canvas.width,Math.max(0,(e.clientX-box.left)*canvas.width/box.width)),
+          y:Math.min(canvas.height,Math.max(0,(e.clientY-box.top)*canvas.height/box.height))};
+};
+const sync=()=>{
+  ['copy','save'].forEach(id=>$(id).disabled=!base||busy);
+  $('undo').disabled=!history.length||busy;
+  $('take').disabled=busy;
+  $('size').textContent=base ? `${canvas.width} × ${canvas.height}` : '';
+};
+function display(preview) {
+  if (!base) return;
+  ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(base,0,0);
+  for (const m of marks) draw(ctx,m);
+  if (preview) draw(ctx,preview);
+}
+async function load(file) {
+  if (file.size>64*1024*1024) throw Error('La imagen supera 64 MB.');
+  const url=URL.createObjectURL(file);
+  const b=new Image();
+  try {
+    b.src=url;
+    await b.decode();
+    if(!b.naturalWidth||b.naturalWidth*b.naturalHeight>40_000_000) throw Error('La imagen supera 40 megapíxeles.');
+    base=b;marks=[];history=[];canvas.width=b.naturalWidth;canvas.height=b.naturalHeight;
+    canvas.hidden=false;$('empty').hidden=true;display();sync();setStatus('Imagen lista para editar');
+  } finally { URL.revokeObjectURL(url); }
+}
+async function take(){
+  if (busy) return;
+  busy=true;sync();setStatus('Selecciona el área de captura…');
+  try { const buffer=await invoke('capture');await load(new Blob([new Uint8Array(buffer)],{type:'image/png'})); }
+  catch(e){setStatus(String(e));} finally{busy=false;sync();}
+}
+function undo(){
+  if (!history.length || busy) return;
+  ({base,marks}=history.pop());canvas.width=base.width;canvas.height=base.height;display();sync();setStatus('Cambio deshecho');
+}
+function add(mark){
+  const limited=history.slice(-7);
+  history=[...limited,{base,marks}]; marks=[...marks,mark]; display();sync();
+}
+function crop(m){
+  const {x,y,w,h}=region(m.a,m.b);
+  if (w<3||h<3) {display(); return;}
+  history=[...history.slice(-3),{base,marks}];
+  display(); const v=document.createElement('canvas');v.width=Math.floor(w);v.height=Math.floor(h);
+  v.getContext('2d').drawImage(canvas,x,y,w,h,0,0,v.width,v.height);
+  base=v;marks=[];canvas.width=v.width;canvas.height=v.height;display();sync();setStatus('Imagen recortada');
+}
+function textAt(m){
+  const d=$('text-dialog'); d.returnValue='';$('label-text').value='';d.showModal();$('label-text').focus();
+  d.addEventListener('close',()=>{ if(d.returnValue==='accept'){
+    const text=$('label-text').value.trim();if(text)add({...m,text});
+  }},{once:true});
+}
+canvas.addEventListener('pointerdown',e=>{
+  if (!base||busy||e.button!==0) return;
+  const a=pos(e),color=$('tint').value;
+  const m={kind:tool,a,b:a,color,weight:Math.max(3,Math.max(canvas.width,canvas.height)/310)};
+  if(tool==='text'){textAt(m);return;}
+  canvas.setPointerCapture(e.pointerId); drag={...m,points:[a]};
+});
+canvas.addEventListener('pointermove',e=>{
+  if (!drag) return;
+  drag.b=pos(e); if(drag.kind==='pen')drag.points.push(drag.b); display(drag);
+});
+canvas.addEventListener('pointerup',e=>{
+  if(!drag)return;
+  const m={...drag,b:pos(e)};drag=null;
+  if(m.kind==='crop')crop(m);
+  else if(Math.hypot(m.b.x-m.a.x,m.b.y-m.a.y)>1)add(m);else display();
+});
+canvas.addEventListener('pointercancel',()=>{drag=null;display();});
+for (const el of document.querySelectorAll('[data-tool]')) el.onclick=()=>{
+  tool=el.dataset.tool;for(const b of document.querySelectorAll('[data-tool]'))b.setAttribute('aria-pressed',String(b===el));
+};
+$('open').onclick=()=>$('file').click();
+$('file').onchange=async e=>{const f=e.target.files[0];if(f)await load(f).catch(x=>setStatus(String(x)));e.target.value='';};
+$('take').onclick=take;$('undo').onclick=undo;
+async function output(command){
+  if (!base||busy) return;
+  busy=true;sync();
+  try{
+    const b=await new Promise(r=>canvas.toBlob(r,'image/png'));
+    if(!b||b.size>64*1024*1024) throw Error('No se pudo generar un PNG de hasta 64 MB.');
+    const result=await invoke(command,{data:Array.from(new Uint8Array(await b.arrayBuffer()))});
+    setStatus(command==='copy_png'?'Copiado':result?'PNG guardado':'Guardado cancelado');
+  }catch(e){setStatus(String(e));}finally{busy=false;sync();}
+}
+$('copy').onclick=()=>output('copy_png');$('save').onclick=()=>output('save_png');
+window.__TAURI__.event.listen('tray-capture',take).catch(e=>setStatus(String(e)));
+document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'&&!$('text-dialog').open){e.preventDefault();undo();}});

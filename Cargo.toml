@@ -1,0 +1,21 @@
+[package]
+name = "inexoscreenshot"
+version = "0.1.0"
+edition = "2021"
+publish = false
+build = "build.rs"
+
+[build-dependencies]
+tauri-build = "2.8"
+
+[dependencies]
+tauri = { version = "2.13", features = ["tray-icon", "image-png"] }
+tauri-plugin-dialog = "2.9"
+arboard = "3.7"
+image = { version = "0.25", default-features = false, features = ["png"] }
+tempfile = "3"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+strip = true

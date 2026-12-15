@@ -1,0 +1,12 @@
+/target/
+/dist/
+/gen/
+
+*.app/
+*.dmg
+*.msi
+*.AppImage
+.DS_Store
+.env
+.env.*
+*.log
