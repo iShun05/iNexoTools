@@ -13,9 +13,10 @@ mkdir -p "$app/Contents"/{MacOS,Resources}
 install -m 755 "$target/release/inexotools" "$app/Contents/MacOS/inexotools"
 xcrun swiftc -O scripts/ocr-macos.swift -o "$app/Contents/MacOS/inexo-vision"
 /usr/bin/codesign --force --sign "$sign_identity" "$app/Contents/MacOS/inexo-vision"
-xcrun swiftc -O -emit-library -module-name InexoPin scripts/PinBridge.swift scripts/FloatingNote.swift scripts/LoginItem.swift scripts/CaptureCheck.swift -o "$app/Contents/MacOS/libInexoPin.dylib"
+xcrun swiftc -O -emit-library -module-name InexoPin scripts/PinBridge.swift scripts/FloatingNote.swift scripts/LoginItem.swift scripts/CaptureCheck.swift scripts/MenuPanel.swift scripts/ClipboardPNG.swift -o "$app/Contents/MacOS/libInexoPin.dylib"
 /usr/bin/codesign --force --sign "$sign_identity" "$app/Contents/MacOS/libInexoPin.dylib"
 cp icons/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
+cp icons/tray.png "$app/Contents/Resources/TrayIcon.png"
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -23,8 +24,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>iNexoTools</string>
 <key>CFBundleDisplayName</key><string>iNexoTools</string>
 <key>CFBundleIdentifier</key><string>dev.inexo.screenshot</string>
-<key>CFBundleVersion</key><string>5</string>
-<key>CFBundleShortVersionString</key><string>0.5.0</string>
+<key>CFBundleVersion</key><string>6</string>
+<key>CFBundleShortVersionString</key><string>0.5.1</string>
 <key>CFBundleExecutable</key><string>inexotools</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>

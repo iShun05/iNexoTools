@@ -44,10 +44,18 @@ public func inexoCaptureCheck() {
                     log.error("Synthetic window PNG: capturer exited \(task.terminationStatus, privacy: .public)")
                     return
                 }
-                guard let image = NSBitmapImageRep(data: try Data(contentsOf: output)),
+                let png = try Data(contentsOf: output)
+                guard let image = NSBitmapImageRep(data: png),
                       image.pixelsWide >= 200 && image.pixelsHigh >= 120
                 else { log.error("Synthetic window PNG: invalid image"); return }
-                log.notice("Synthetic window PNG: verified (\(image.pixelsWide, privacy: .public)×\(image.pixelsHigh, privacy: .public))")
+                let board = NSPasteboard.withUniqueName()
+                defer { board.releaseGlobally() }
+                guard inexoPublishPNG(png, to: board), board.data(forType: .png) == png,
+                      let tiff = board.data(forType: .tiff),
+                      NSBitmapImageRep(data: tiff)?.pixelsWide == image.pixelsWide
+                else { log.error("Synthetic capture to private clipboard: unverified"); return }
+                log.notice("Synthetic capture to private clipboard: PNG and TIFF verified")
+
             } catch {
                 log.error("Synthetic window PNG: unavailable")
             }

@@ -6,6 +6,9 @@ use std::{
 };
 
 #[cfg(target_os = "macos")]
+type InstallMenu =
+    unsafe extern "C" fn(extern "C" fn(*const c_char), extern "C" fn() -> c_int, c_int) -> c_int;
+
 struct PinBridge {
     choose: unsafe extern "C" fn(),
     clear: unsafe extern "C" fn(),
@@ -14,6 +17,9 @@ struct PinBridge {
     allowed: unsafe extern "C" fn() -> c_int,
     login: unsafe extern "C" fn(c_int) -> c_int,
     check: unsafe extern "C" fn(),
+    menu: Option<InstallMenu>,
+    png: unsafe extern "C" fn(*const u8, usize) -> c_int,
+    clipboard_check: unsafe extern "C" fn(),
 }
 
 #[cfg(target_os = "macos")]
@@ -45,9 +51,22 @@ fn bridge() -> Result<&'static PinBridge, &'static str> {
                 let allowed = dlsym(handle, c"inexo_capture_allowed".as_ptr());
                 let login = dlsym(handle, c"inexo_login_item".as_ptr());
                 let check = dlsym(handle, c"inexo_capture_check".as_ptr());
-                if [choose, clear, note, prefs, allowed, login, check]
-                    .iter()
-                    .any(|p| p.is_null())
+                let menu = dlsym(handle, c"inexo_install_menu".as_ptr());
+                let png = dlsym(handle, c"inexo_copy_png".as_ptr());
+                let clipboard_check = dlsym(handle, c"inexo_clipboard_check".as_ptr());
+                if [
+                    choose,
+                    clear,
+                    note,
+                    prefs,
+                    allowed,
+                    login,
+                    check,
+                    png,
+                    clipboard_check,
+                ]
+                .iter()
+                .any(|p| p.is_null())
                 {
                     dlclose(handle);
                     return None;
@@ -57,6 +76,15 @@ fn bridge() -> Result<&'static PinBridge, &'static str> {
                     clear: std::mem::transmute::<*mut c_void, unsafe extern "C" fn()>(clear),
                     note: std::mem::transmute::<*mut c_void, unsafe extern "C" fn()>(note),
                     prefs: std::mem::transmute::<*mut c_void, unsafe extern "C" fn()>(prefs),
+                    menu: (!menu.is_null())
+                        .then(|| std::mem::transmute::<*mut c_void, InstallMenu>(menu)),
+                    png: std::mem::transmute::<
+                        *mut c_void,
+                        unsafe extern "C" fn(*const u8, usize) -> c_int,
+                    >(png),
+                    clipboard_check: std::mem::transmute::<*mut c_void, unsafe extern "C" fn()>(
+                        clipboard_check,
+                    ),
                     check: std::mem::transmute::<*mut c_void, unsafe extern "C" fn()>(check),
                     login: std::mem::transmute::<*mut c_void, unsafe extern "C" fn(c_int) -> c_int>(
                         login,
@@ -109,6 +137,58 @@ pub fn login(request: c_int) -> Result<c_int, &'static str> {
 pub fn verify_capture() -> Result<(), &'static str> {
     unsafe {
         (bridge()?.check)();
+    }
+    Ok(())
+}
+
+static APP: OnceLock<tauri::AppHandle> = OnceLock::new();
+
+pub fn install_menu(app: &tauri::AppHandle, preview: bool) -> bool {
+    let Some(install) = bridge().ok().and_then(|b| b.menu) else {
+        return false;
+    };
+    let _ = APP.set(app.clone());
+    unsafe { install(menu_action, menu_state, i32::from(preview)) != 0 }
+}
+
+extern "C" fn menu_action(raw: *const c_char) {
+    if raw.is_null() {
+        return;
+    }
+    let Ok(id) = (unsafe { std::ffi::CStr::from_ptr(raw) }).to_str() else {
+        return;
+    };
+    let Some(app) = APP.get() else {
+        return;
+    };
+    if id == "quit" {
+        if !crate::BUSY.load(std::sync::atomic::Ordering::Acquire) && !crate::modes::video_busy() {
+            app.exit(0);
+        }
+    } else {
+        crate::mac_menu::dispatch(app, id);
+    }
+}
+
+extern "C" fn menu_state() -> c_int {
+    APP.get()
+        .map(crate::mac_menu::panel_flags)
+        .unwrap_or_default()
+}
+
+pub fn copy_png(data: &[u8]) -> Result<(), String> {
+    crate::valid_png(data)?;
+    let clipboard = bridge()?.png;
+    if unsafe { clipboard(data.as_ptr(), data.len()) } == 1 {
+        Ok(())
+    } else {
+        Err("No se pudo copiar la imagen al portapapeles.".into())
+    }
+}
+
+pub fn verify_clipboard() -> Result<(), &'static str> {
+    unsafe {
+        (bridge()?.clipboard_check)();
     }
     Ok(())
 }

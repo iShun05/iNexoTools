@@ -1,11 +1,29 @@
 use super::*;
+use std::sync::Arc;
 use tauri::{App, AppHandle};
 use tauri_plugin_dialog::MessageDialogKind;
 
 #[derive(Default)]
 pub struct Recent {
     mode: Option<String>,
+    image: Option<Arc<Vec<u8>>>,
     file: Option<PathBuf>,
+}
+
+pub fn panel_flags(app: &AppHandle) -> i32 {
+    let mut flags = 0;
+    if let Ok(recent) = app.state::<std::sync::Mutex<Recent>>().lock() {
+        if recent.image.is_some() {
+            flags |= 1;
+        }
+        if recent.file.as_ref().is_some_and(|p| p.is_file()) {
+            flags |= 2;
+        }
+    }
+    if pin::login(-1) == Ok(1) {
+        flags |= 4;
+    }
+    flags
 }
 
 struct LoginMenu(tauri::menu::CheckMenuItem<tauri::Wry>);
@@ -18,14 +36,18 @@ pub fn menu(app: &App) -> tauri::Result<Menu<tauri::Wry>> {
     let full = item("save-full", "Pantalla principal")?;
     let delay = item("save-delay", "Pantalla principal en 5 s")?;
     let repeat = item("repeat", "Repetir último modo")?;
-    let last = item("last", "Abrir última captura")?;
+    let copy = item("copy-last", "Copiar última captura")?;
+    let save = item("save-last", "Guardar última en Descargas")?;
+    let last = item("last", "Abrir última guardada")?;
     let reveal = item("downloads", "Abrir Descargas")?;
     let divider = PredefinedMenuItem::separator(app)?;
     let capture = Submenu::with_items(
         app,
         "Más capturas",
         true,
-        &[&window, &full, &delay, &divider, &repeat, &last, &reveal],
+        &[
+            &window, &full, &delay, &divider, &repeat, &copy, &save, &last, &reveal,
+        ],
     )?;
     let ocr = item("ocr-copy", "Copiar texto de un área…")?;
     let redact = item("redact-area", "Capturar y censurar…")?;
@@ -96,10 +118,7 @@ pub fn dispatch(app: &AppHandle, id: &str) {
         if let Some(id) = recent {
             dispatch(app, &id);
         } else {
-            alert(
-                app,
-                "Todavía no has guardado ninguna captura en esta sesión.",
-            );
+            alert(app, "Todavía no has hecho ninguna captura en esta sesión.");
         }
         return;
     }
@@ -107,7 +126,7 @@ pub fn dispatch(app: &AppHandle, id: &str) {
         let result = pin::login(-1).and_then(|status| {
             pin::login(match status {
                 1 => 0,
-                0 => 1,
+                0 | -1 => 1,
                 2 => 2,
                 _ => -1,
             })
@@ -210,6 +229,43 @@ async fn task(app: &AppHandle, id: &str) -> Result<(), String> {
         alert(app, &format!("Grabación de pantalla: {screen}\nDescargas: {downloads}\nInicio de sesión: {login}"));
         return Ok(());
     }
+    if matches!(id, "copy-last" | "save-last") {
+        let bytes = app
+            .state::<std::sync::Mutex<Recent>>()
+            .lock()
+            .map_err(|_| "No se pudo consultar la captura reciente.")?
+            .image
+            .clone()
+            .ok_or("Todavía no hay una captura que puedas copiar o guardar.")?;
+        if id == "copy-last" {
+            return pin::copy_png(bytes.as_slice());
+        }
+        let downloads = app
+            .path()
+            .download_dir()
+            .map_err(|e| format!("No se encontró Descargas: {e}"))?;
+        let saved = tauri::async_runtime::spawn_blocking(move || {
+            save_download(&downloads, &timestamp(), bytes.as_slice())
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        alert(
+            app,
+            &format!(
+                "Guardada en Descargas: {}",
+                saved
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("Captura PNG")
+            ),
+        );
+        app.state::<std::sync::Mutex<Recent>>()
+            .lock()
+            .map_err(|_| "No se pudo actualizar la captura reciente.")?
+            .file = Some(saved);
+        return Ok(());
+    }
+
     if id == "last" || id == "downloads" {
         let path = if id == "downloads" {
             app.path().download_dir().ok()
@@ -259,21 +315,15 @@ async fn task(app: &AppHandle, id: &str) -> Result<(), String> {
         let value = modes::recognize(bytes).await?;
         modes::copy_text(value, app.state())?;
     } else {
-        valid_png(&bytes)?;
-        let downloads = app
-            .path()
-            .download_dir()
-            .map_err(|e| format!("No se encontró Descargas: {e}"))?;
-        let saved = tauri::async_runtime::spawn_blocking(move || {
-            let stamp = timestamp();
-            save_download(&downloads, &stamp, &bytes)
-        })
-        .await
-        .map_err(|e| e.to_string())??;
-        if let Ok(mut recent) = app.state::<std::sync::Mutex<Recent>>().lock() {
-            recent.mode = Some(id.to_owned());
-            recent.file = Some(saved);
-        }
+        let bytes = Arc::new(bytes);
+        let clipboard = pin::copy_png(bytes.as_slice());
+        let state = app.state::<std::sync::Mutex<Recent>>();
+        let mut recent = state
+            .lock()
+            .map_err(|_| "No se pudo guardar la captura en memoria.")?;
+        recent.mode = Some(id.to_owned());
+        recent.image = Some(bytes);
+        clipboard?;
     }
     Ok(())
 }
@@ -329,6 +379,13 @@ pub(crate) fn save_download(dir: &Path, stamp: &str, data: &[u8]) -> Result<Path
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn starts_without_any_capture_or_saved_copy() {
+        let recent = Recent::default();
+        assert!(recent.mode.is_none());
+        assert!(recent.image.is_none());
+        assert!(recent.file.is_none());
+    }
     #[test]
     fn downloads_never_overwrites() {
         let d = tempfile::tempdir().unwrap();

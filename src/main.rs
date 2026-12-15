@@ -296,27 +296,32 @@ async fn save_png(app: tauri::AppHandle, data: Vec<u8>) -> Result<bool, String> 
 #[tauri::command]
 fn copy_png(
     data: Vec<u8>,
-    clipboard: tauri::State<'_, std::sync::Mutex<Option<arboard::Clipboard>>>,
+    _clipboard: tauri::State<'_, std::sync::Mutex<Option<arboard::Clipboard>>>,
 ) -> Result<(), String> {
-    valid_png(&data)?;
-    let image = image::load_from_memory_with_format(&data, image::ImageFormat::Png)
-        .map_err(|e| e.to_string())?
-        .into_rgba8();
-    let (width, height) = image.dimensions();
-    let mut slot = clipboard
-        .lock()
-        .map_err(|_| "Portapapeles no disponible.")?;
-    if slot.is_none() {
-        *slot = Some(arboard::Clipboard::new().map_err(|e| e.to_string())?);
+    #[cfg(target_os = "macos")]
+    return pin::copy_png(&data);
+    #[cfg(not(target_os = "macos"))]
+    {
+        valid_png(&data)?;
+        let image = image::load_from_memory_with_format(&data, image::ImageFormat::Png)
+            .map_err(|e| e.to_string())?
+            .into_rgba8();
+        let (width, height) = image.dimensions();
+        let mut slot = _clipboard
+            .lock()
+            .map_err(|_| "Portapapeles no disponible.")?;
+        if slot.is_none() {
+            *slot = Some(arboard::Clipboard::new().map_err(|e| e.to_string())?);
+        }
+        slot.as_mut()
+            .unwrap()
+            .set_image(arboard::ImageData {
+                width: width as usize,
+                height: height as usize,
+                bytes: std::borrow::Cow::Owned(image.into_raw()),
+            })
+            .map_err(|e| e.to_string())
     }
-    slot.as_mut()
-        .unwrap()
-        .set_image(arboard::ImageData {
-            width: width as usize,
-            height: height as usize,
-            bytes: std::borrow::Cow::Owned(image.into_raw()),
-        })
-        .map_err(|e| e.to_string())
 }
 
 fn show(w: &tauri::WebviewWindow) {
@@ -359,11 +364,18 @@ fn main() {
                 let _ = pin::login(if requested { 1 } else { -1 });
                 if std::env::args().any(|a| a == "--verify-installation") {
                     let _ = pin::verify_capture();
+                    let _ = pin::verify_clipboard();
                 }
             }
             let _ = shortcuts::start(app.handle());
             #[cfg(target_os = "macos")]
-            let menu = mac_menu::menu(app)?;
+            let menu = {
+                let menu = mac_menu::menu(app)?;
+                if pin::install_menu(app.handle(), std::env::args().any(|a| a == "--verify-menu")) {
+                    return Ok(());
+                }
+                menu
+            };
             #[cfg(not(target_os = "macos"))]
             let menu = {
                 let cfg = app

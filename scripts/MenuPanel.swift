@@ -1,0 +1,283 @@
+import AppKit
+import SwiftUI
+import OSLog
+
+private typealias MenuAction = @convention(c) (UnsafePointer<CChar>) -> Void
+private typealias MenuState = @convention(c) () -> Int32
+
+@_cdecl("inexo_install_menu")
+public func inexoInstallMenu(_ action: @escaping @convention(c) (UnsafePointer<CChar>) -> Void,
+                            _ state: @escaping @convention(c) () -> Int32,
+                            _ preview: Int32) -> Int32 {
+    guard #available(macOS 13.0, *) else { return 0 }
+    DispatchQueue.main.async {
+        let controller = TrayPanel(action: action, state: state, preview: preview != 0)
+        TrayPanel.shared = controller
+        if preview != 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { controller.toggle() }
+        }
+    }
+    return 1
+}
+
+@available(macOS 13.0, *)
+@MainActor private final class ToolsWindow: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+    override func cancelOperation(_ sender: Any?) { close() }
+}
+
+@available(macOS 13.0, *)
+@MainActor private final class TrayPanel: NSObject, NSWindowDelegate {
+    static var shared: TrayPanel?
+    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private var window: ToolsWindow?
+    private let action: MenuAction
+    private let state: MenuState
+    private let preview: Bool
+
+    init(action: @escaping MenuAction, state: @escaping MenuState, preview: Bool) {
+        self.action = action
+        self.state = state
+        self.preview = preview
+        super.init()
+        if let button = item.button {
+            let icon = Bundle.main.url(forResource: "TrayIcon", withExtension: "png")
+                .flatMap { NSImage(contentsOf: $0) }
+                ?? NSImage(systemSymbolName: "slider.horizontal.3", accessibilityDescription: "iNexoTools")
+            icon?.isTemplate = true
+            icon?.size = NSSize(width: 21, height: 21)
+            button.image = icon
+            button.toolTip = "iNexoTools"
+            button.setAccessibilityLabel("iNexoTools")
+            button.target = self
+            button.action = #selector(toggle)
+        }
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        if !preview { window?.close() }
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        window = nil
+    }
+
+    @objc func toggle() {
+        if let window { window.close(); return }
+        let button = item.button
+        let hostWindow = button?.window
+        guard let screen = hostWindow?.screen ?? NSScreen.main else { return }
+        let visible = screen.visibleFrame
+        let anchor = hostWindow.flatMap { host -> NSRect? in
+            guard let button else { return nil }
+            let frame = host.convertToScreen(button.convert(button.bounds, to: nil))
+            // A hidden or not-yet-laid-out status item can report the origin.
+            guard frame.width > 0, frame.midX >= visible.minX, frame.midX <= visible.maxX,
+                  frame.minY >= visible.maxY - 50, frame.minY <= screen.frame.maxY else { return nil }
+            return frame
+        }
+        let size = NSSize(width: 348, height: 418)
+        let x = min(max((anchor?.midX ?? (visible.maxX - size.width / 2)) - size.width / 2,
+                        visible.minX + 6), visible.maxX - size.width - 6)
+        let top = min(anchor?.minY ?? visible.maxY, visible.maxY)
+        let rect = NSRect(x: x, y: max(visible.minY + 6, top - size.height - 5),
+                          width: size.width, height: size.height)
+        let panel = ToolsWindow(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
+                                backing: .buffered, defer: false)
+        panel.delegate = self
+        panel.isReleasedWhenClosed = false
+        panel.title = "iNexoTools · Panel"
+        panel.setAccessibilityLabel("Panel de iNexoTools")
+        panel.isFloatingPanel = true
+        panel.becomesKeyOnlyIfNeeded = false
+        panel.hidesOnDeactivate = false
+        panel.level = .popUpMenu
+        panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient]
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        let background = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
+        background.material = .popover
+        background.blendingMode = .behindWindow
+        background.state = .active
+        background.wantsLayer = true
+        background.layer?.cornerRadius = 14
+        background.layer?.masksToBounds = true
+        let content = NSHostingView(rootView: ToolsPanel(flags: state()) { [weak self] id in
+            guard let self else { return }
+            self.window?.close()
+            id.withCString { self.action($0) }
+        })
+        content.frame = background.bounds
+        content.autoresizingMask = [.width, .height]
+        background.addSubview(content)
+        panel.contentView = background
+        window = panel
+        panel.makeKeyAndOrderFront(nil)
+        if preview && !panel.isVisible { panel.orderFrontRegardless() }
+        let logger = Logger(subsystem: "dev.inexo.screenshot", category: "MenuPanel")
+        if panel.isVisible { logger.notice("Anchored tools panel shown") }
+        else { logger.error("Anchored tools panel unavailable") }
+    }
+}
+
+@available(macOS 13.0, *)
+private struct ToolsPanel: View {
+    enum Tab: String, CaseIterable {
+        case capture = "Captura"
+        case recent = "Reciente"
+        case settings = "Ajustes"
+    }
+
+    let flags: Int32
+    let invoke: (String) -> Void
+    @State private var tab: Tab = .capture
+    @State private var hoverID: String?
+    private let accent = Color(red: 0.32, green: 0.74, blue: 0.58)
+    private let grid = [
+        GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(accent)
+                    .frame(width: 34, height: 34)
+                    .background(accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 9))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("iNexoTools").font(.system(size: 15, weight: .semibold))
+                    Text("Utilidades de pantalla").font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button { tab = .settings } label: {
+                    Image(systemName: "gearshape").font(.system(size: 14, weight: .medium))
+                        .frame(width: 30, height: 30).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Abrir ajustes")
+            }
+            HStack(spacing: 3) {
+                ForEach(Tab.allCases, id: \.self) { target in
+                    Button { tab = target } label: {
+                        Text(target.rawValue).font(.system(size: 11, weight: .semibold))
+                            .frame(maxWidth: .infinity).frame(height: 27)
+                            .foregroundStyle(tab == target ? Color.primary : Color.secondary)
+                            .background(tab == target ? accent.opacity(0.16) : .clear,
+                                        in: RoundedRectangle(cornerRadius: 6))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(tab == target ? .isSelected : [])
+                }
+            }
+            .padding(3)
+            .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 8))
+            switch tab {
+            case .capture: capture
+            case .recent: recent
+            case .settings: settings
+            }
+            Spacer(minLength: 0)
+            Divider()
+            HStack(spacing: 6) {
+                Image(systemName: "doc.on.clipboard").accessibilityHidden(true)
+                Text("Destino: portapapeles")
+                Spacer()
+                Button("Descargas") { invoke("downloads") }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(Color.primary)
+                    .accessibilityLabel("Abrir Descargas")
+            }
+            .font(.system(size: 11)).foregroundStyle(.secondary)
+        }
+        .padding(14)
+        .frame(width: 348, height: 418)
+    }
+
+    private var capture: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            section("CAPTURAR")
+            LazyVGrid(columns: grid, spacing: 8) {
+                tile("Área", "viewfinder", "save-area")
+                tile("Ventana", "macwindow", "save-window")
+                tile("Pantalla", "display", "save-full")
+                tile("En 5 segundos", "timer", "save-delay")
+            }
+            section("HERRAMIENTAS")
+            LazyVGrid(columns: grid, spacing: 8) {
+                tile("Extraer texto", "text.viewfinder", "ocr-copy")
+                tile("Capturar y censurar", "rectangle.dashed", "redact-area")
+                tile("Grabar área", "record.circle", "record")
+                tile("Grabar pantalla", "record.circle.fill", "record-full")
+                tile("Nota flotante", "note.text", "note")
+                tile("Vista en directo", "pip", "pin-window")
+            }
+        }
+    }
+
+    private var recent: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            section("ÚLTIMA CAPTURA")
+            if flags & 1 == 0 {
+                Text("Aquí aparecerán las acciones de la última captura de esta sesión.")
+                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true).padding(.bottom, 4)
+            }
+            tile("Copiar al portapapeles", "doc.on.doc", "copy-last", active: flags & 1 != 0)
+            tile("Guardar PNG en Descargas", "arrow.down.to.line", "save-last", active: flags & 1 != 0)
+            tile("Repetir último modo", "arrow.clockwise", "repeat", active: flags & 1 != 0)
+            tile("Abrir último PNG guardado", "doc", "last", active: flags & 2 != 0)
+            tile("Cerrar vista en directo", "pip.exit", "pin-clear")
+        }
+    }
+
+    private var settings: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            section("APLICACIÓN")
+            tile(flags & 4 != 0 ? "Desactivar inicio automático" : "Activar inicio automático",
+                 "power", "login")
+            tile("Permiso de grabación de pantalla", "lock.shield", "permissions")
+            tile("Diagnóstico", "waveform.path.ecg", "diagnostics")
+            section("ATAJO DE CAPTURA")
+            LazyVGrid(columns: grid, spacing: 7) {
+                tile("⌘ ⌥ ⇧ 4", "keyboard", "shortcut-1")
+                tile("⌃ ⌥ ⇧ 4", "keyboard", "shortcut-2")
+            }
+            tile("Desactivar atajo", "keyboard.chevron.compact.down", "shortcut-0")
+            tile("Salir de iNexoTools", "rectangle.portrait.and.arrow.right", "quit")
+        }
+    }
+
+    private func section(_ title: String) -> some View {
+        Text(title).font(.system(size: 9, weight: .semibold)).tracking(1.05)
+            .foregroundStyle(.secondary)
+    }
+
+    private func tile(_ title: String, _ symbol: String, _ id: String, active: Bool = true) -> some View {
+        Button { invoke(id) } label: {
+            HStack(spacing: 7) {
+                Image(systemName: symbol).font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(accent).frame(width: 15).accessibilityHidden(true)
+                Text(title).font(.system(size: 11, weight: .medium)).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 29)
+            .background(.primary.opacity(hoverID == id ? 0.12 : 0.05),
+                        in: RoundedRectangle(cornerRadius: 7))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .opacity(active ? 1 : 0.42)
+        .disabled(!active)
+        .onHover { inside in
+            if inside { hoverID = id } else if hoverID == id { hoverID = nil }
+        }
+        .accessibilityIdentifier(id)
+    }
+}

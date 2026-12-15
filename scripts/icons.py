@@ -52,7 +52,13 @@ def app(x,y):
     return (r,g,b,round(alpha*255))
 
 def tray(x,y):
-    return raster(x,y,.036,True)
+    # Silueta de alto contraste para la barra, sin usar la trama a escala pequeña.
+    coverage = 0.0
+    for row, knob in ((.215, .35), (.50, .67), (.785, .46)):
+        bar = math.hypot(x - min(max(x, .12), .88), y - row) - .044
+        handle = math.hypot(x - knob, y - row) - .104
+        coverage = max(coverage, max(0, min(1, .5 - min(bar, handle) * 55)))
+    return (0, 0, 0, round(coverage * 255))
 
 root.mkdir(exist_ok=True)
 png(root/"app.png",256,app)
