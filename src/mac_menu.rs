@@ -4,17 +4,15 @@ use tauri_plugin_dialog::MessageDialogKind;
 
 pub fn menu(app: &App) -> tauri::Result<Menu<tauri::Wry>> {
     let item = |id, text| MenuItem::with_id(app, id, text, true, None::<&str>);
-    let area = item("copy-area", "Copiar recorte de área")?;
-    let by_window = item("copy-window", "Copiar ventana")?;
-    let full = item("copy-full", "Copiar pantalla principal")?;
-    let delay = item("copy-delay", "Copiar pantalla en 5 s")?;
-    let save = item("save-area", "Guardar recorte en PNG…")?;
-    let native = item("toolbar", "Barra de captura de macOS…")?;
+    let area = item("save-area", "Capturar área")?;
+    let by_window = item("save-window", "Capturar ventana")?;
+    let full = item("save-full", "Capturar pantalla principal")?;
+    let delay = item("save-delay", "Capturar pantalla en 5 s")?;
     let capture = Submenu::with_items(
         app,
-        "Más capturas",
+        "Más capturas → Descargas",
         true,
-        &[&by_window, &full, &delay, &save, &native],
+        &[&by_window, &full, &delay],
     )?;
     let ocr = item("ocr-copy", "Copiar texto de un área")?;
     let note = item("note", "Abrir nota flotante")?;
@@ -78,12 +76,11 @@ pub fn dispatch(app: &AppHandle, id: &str) {
 
 async fn task(app: &AppHandle, id: &str) -> Result<(), String> {
     let mode = match id {
-        "copy-area" | "save-area" => Mode::Area,
-        "copy-window" => Mode::Window,
-        "copy-full" => Mode::Full,
-        "copy-delay" => Mode::Delay,
+        "save-area" => Mode::Area,
+        "save-window" => Mode::Window,
+        "save-full" => Mode::Full,
+        "save-delay" => Mode::Delay,
         "ocr-copy" => Mode::Ocr,
-        "toolbar" => Mode::Toolbar,
         "record" | "record-full" => Mode::Area,
         _ => return Ok(()),
     };
@@ -98,31 +95,89 @@ async fn task(app: &AppHandle, id: &str) -> Result<(), String> {
     if matches!(id, "record" | "record-full") {
         return modes::mac_record(app.clone(), id == "record-full").await;
     }
-    if mode == Mode::Toolbar {
-        tauri::async_runtime::spawn_blocking(|| {
-            let mut c = Command::new("/usr/sbin/screencapture");
-            c.args(["-i", "-U", "-p"]);
-            run(c)
-        })
-        .await
-        .map_err(|e| e.to_string())??;
-        return Ok(());
-    }
     let bytes = tauri::async_runtime::spawn_blocking(move || {
         std::thread::sleep(std::time::Duration::from_millis(250));
         image_bytes(mode)
     })
     .await
     .map_err(|e| e.to_string())??;
-    match id {
-        "save-area" => {
-            save_png(app.clone(), bytes).await?;
-        }
-        "ocr-copy" => {
-            let value = modes::recognize(bytes).await?;
-            modes::copy_text(value, app.state())?;
-        }
-        _ => copy_png(bytes, app.state())?,
+    if id == "ocr-copy" {
+        let value = modes::recognize(bytes).await?;
+        modes::copy_text(value, app.state())?;
+    } else {
+        valid_png(&bytes)?;
+        let downloads = app
+            .path()
+            .download_dir()
+            .map_err(|e| format!("No se encontró Descargas: {e}"))?;
+        tauri::async_runtime::spawn_blocking(move || {
+            let stamp = Command::new("/bin/date")
+                .arg("+%Y-%m-%d_%H-%M-%S")
+                .output()
+                .ok()
+                .filter(|o| o.status.success())
+                .and_then(|o| String::from_utf8(o.stdout).ok())
+                .map(|s| s.trim().to_owned())
+                .filter(|s| {
+                    s.len() == 19
+                        && s.bytes()
+                            .all(|c| c.is_ascii_digit() || c == b'-' || c == b'_')
+                })
+                .unwrap_or_else(|| {
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_secs()
+                        .to_string()
+                });
+            save_download(&downloads, &stamp, &bytes)
+        })
+        .await
+        .map_err(|e| e.to_string())??;
     }
     Ok(())
+}
+
+fn save_download(dir: &Path, stamp: &str, data: &[u8]) -> Result<PathBuf, String> {
+    use std::io::Write;
+    let staging = dir.join("IA-Temporal");
+    fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
+    let mut file = tempfile::Builder::new()
+        .prefix("iNexoPNG-")
+        .tempfile_in(staging)
+        .map_err(|e| e.to_string())?;
+    file.write_all(data).map_err(|e| e.to_string())?;
+    for n in 0..1000 {
+        let name = if n == 0 {
+            format!("Captura-{stamp}.png")
+        } else {
+            format!("Captura-{stamp}-{n}.png")
+        };
+        let dst = dir.join(name);
+        match file.persist_noclobber(&dst) {
+            Ok(_) => return Ok(dst),
+            Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => {
+                file = e.file;
+            }
+            Err(e) => return Err(format!("No se pudo guardar en Descargas: {}", e.error)),
+        }
+    }
+    Err("No se encontró un nombre libre en Descargas.".into())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn downloads_never_overwrites() {
+        let d = tempfile::tempdir().unwrap();
+        let a = save_download(d.path(), "2026-01-02_03-04-05", b"uno").unwrap();
+        let b = save_download(d.path(), "2026-01-02_03-04-05", b"dos").unwrap();
+        assert_ne!(a, b);
+        assert_eq!(fs::read(a).unwrap(), b"uno");
+        assert_eq!(fs::read(b).unwrap(), b"dos");
+        assert_eq!(
+            fs::read_dir(d.path().join("IA-Temporal")).unwrap().count(),
+            0
+        );
+    }
 }
