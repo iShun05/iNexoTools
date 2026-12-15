@@ -2,39 +2,73 @@ use super::*;
 use tauri::{App, AppHandle};
 use tauri_plugin_dialog::MessageDialogKind;
 
+#[derive(Default)]
+pub struct Recent {
+    mode: Option<String>,
+    file: Option<PathBuf>,
+}
+
+struct LoginMenu(tauri::menu::CheckMenuItem<tauri::Wry>);
+
 pub fn menu(app: &App) -> tauri::Result<Menu<tauri::Wry>> {
+    app.manage(std::sync::Mutex::new(Recent::default()));
     let item = |id, text| MenuItem::with_id(app, id, text, true, None::<&str>);
-    let area = item("save-area", "Capturar área")?;
-    let by_window = item("save-window", "Capturar ventana")?;
-    let full = item("save-full", "Capturar pantalla principal")?;
-    let delay = item("save-delay", "Capturar pantalla en 5 s")?;
+    let area = item("save-area", "Capturar área…")?;
+    let window = item("save-window", "Capturar ventana…")?;
+    let full = item("save-full", "Pantalla principal")?;
+    let delay = item("save-delay", "Pantalla principal en 5 s")?;
+    let repeat = item("repeat", "Repetir último modo")?;
+    let last = item("last", "Abrir última captura")?;
+    let reveal = item("downloads", "Abrir Descargas")?;
+    let divider = PredefinedMenuItem::separator(app)?;
     let capture = Submenu::with_items(
         app,
-        "Más capturas → Descargas",
+        "Más capturas",
         true,
-        &[&by_window, &full, &delay],
+        &[&window, &full, &delay, &divider, &repeat, &last, &reveal],
     )?;
-    let ocr = item("ocr-copy", "Copiar texto de un área")?;
-    let note = item("note", "Abrir nota flotante")?;
-    let pin = item("pin-window", "Mostrar ventana como vista en directo…")?;
+    let ocr = item("ocr-copy", "Copiar texto de un área…")?;
+    let redact = item("redact-area", "Capturar y censurar…")?;
+    let area_video = item("record", "Seleccionar área…")?;
+    let full_video = item("record-full", "Pantalla principal…")?;
+    let video = Submenu::with_items(app, "Grabación", true, &[&area_video, &full_video])?;
+    let note = item("note", "Nota flotante")?;
+    let pin = item("pin-window", "Vista en directo de ventana…")?;
     let clear = item("pin-clear", "Cerrar vista en directo")?;
-    let floating = Submenu::with_items(app, "Paneles flotantes", true, &[&note, &pin, &clear])?;
-    let region_video = item("record", "Grabar un área…")?;
-    let full_video = item("record-full", "Grabar pantalla principal…")?;
-    let video = Submenu::with_items(app, "Grabar vídeo", true, &[&region_video, &full_video])?;
-    let sep = PredefinedMenuItem::separator(app)?;
+    let floating = Submenu::with_items(app, "Ventanas flotantes", true, &[&note, &pin, &clear])?;
+    let tools_sep = PredefinedMenuItem::separator(app)?;
+    let settings_sep = PredefinedMenuItem::separator(app)?;
     let permission = item("permissions", "Permiso de captura…")?;
+    let diagnostics = item("diagnostics", "Diagnóstico…")?;
+    let login = tauri::menu::CheckMenuItem::with_id(
+        app,
+        "login",
+        "Abrir al iniciar sesión",
+        true,
+        pin::login(-1) == Ok(1),
+        None::<&str>,
+    )?;
+    app.manage(LoginMenu(login.clone()));
+    let shortcuts = shortcuts::menu(app)?;
+    let settings = Submenu::with_items(
+        app,
+        "Preferencias",
+        true,
+        &[&login, &shortcuts, &permission, &diagnostics],
+    )?;
     let quit = item("quit", "Salir de iNexoTools")?;
     Menu::with_items(
         app,
         &[
             &area,
             &capture,
-            &ocr,
             &video,
+            &tools_sep,
+            &ocr,
+            &redact,
             &floating,
-            &sep,
-            &permission,
+            &settings_sep,
+            &settings,
             &quit,
         ],
     )
@@ -49,6 +83,53 @@ fn alert(app: &AppHandle, message: &str) {
 }
 
 pub fn dispatch(app: &AppHandle, id: &str) {
+    if let Some(result) = shortcuts::choose(app, id) {
+        alert(app, &result.unwrap_or_else(|e| e));
+        return;
+    }
+    if id == "repeat" {
+        let recent = app
+            .state::<std::sync::Mutex<Recent>>()
+            .lock()
+            .ok()
+            .and_then(|r| r.mode.clone());
+        if let Some(id) = recent {
+            dispatch(app, &id);
+        } else {
+            alert(
+                app,
+                "Todavía no has guardado ninguna captura en esta sesión.",
+            );
+        }
+        return;
+    }
+    if id == "login" {
+        let result = pin::login(-1).and_then(|status| {
+            pin::login(match status {
+                1 => 0,
+                0 => 1,
+                2 => 2,
+                _ => -1,
+            })
+        });
+        let _ = app.state::<LoginMenu>().0.set_checked(result == Ok(1));
+        let message = match result {
+            Ok(1) | Ok(0) => return,
+            Ok(2) => "macOS necesita que apruebes iNexoTools en Ítems de inicio.",
+            _ => {
+                let _ = pin::login(2);
+                "Puedes gestionar el inicio automático en Ítems de inicio de macOS."
+            }
+        };
+        alert(app, message);
+        return;
+    }
+    if id == "redact-area" {
+        if let Err(e) = redaction(app) {
+            alert(app, &e);
+        }
+        return;
+    }
     let result = match id {
         "pin-window" => Some(pin::choose()),
         "pin-clear" => Some(pin::clear()),
@@ -74,7 +155,80 @@ pub fn dispatch(app: &AppHandle, id: &str) {
     });
 }
 
+fn redaction(app: &AppHandle) -> Result<(), String> {
+    if !pin::allowed()? {
+        pin::prefs()?;
+        return Err("Activa iNexoTools en Grabación de pantalla antes de capturar.".into());
+    }
+    if let Some(w) = app.get_webview_window("main") {
+        return w
+            .emit("tray-action", "redact-area")
+            .map_err(|e| e.to_string());
+    }
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == "main")
+        .ok_or("Falta configuración de edición")?;
+    tauri::WebviewWindowBuilder::from_config(app, config)
+        .map_err(|e| e.to_string())?
+        .initialization_script("window.__INEXO_START = 'redact-area';")
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 async fn task(app: &AppHandle, id: &str) -> Result<(), String> {
+    if id == "diagnostics" {
+        let screen = match pin::allowed() {
+            Ok(true) => "Autorizada",
+            Ok(false) => "Sin autorización. Actívala en Preferencias → Permiso de captura.",
+            Err(_) => "No se pudo consultar en esta instalación.",
+        };
+        let folder = app.path().download_dir().ok().and_then(|p| {
+            let path = p.join("IA-Temporal");
+            fs::create_dir_all(&path).ok()?;
+            tempfile::Builder::new()
+                .prefix("iNexoCheck-")
+                .tempfile_in(path)
+                .ok()
+        });
+        let downloads = if folder.is_some() {
+            "Escritura disponible"
+        } else {
+            "Sin acceso de escritura"
+        };
+        drop(folder);
+        let login = match pin::login(-1) {
+            Ok(1) => "Activado",
+            Ok(2) => "Pendiente de aprobación en Ítems de inicio",
+            Ok(0) => "Desactivado",
+            _ => "No disponible",
+        };
+        alert(app, &format!("Grabación de pantalla: {screen}\nDescargas: {downloads}\nInicio de sesión: {login}"));
+        return Ok(());
+    }
+    if id == "last" || id == "downloads" {
+        let path = if id == "downloads" {
+            app.path().download_dir().ok()
+        } else {
+            app.state::<std::sync::Mutex<Recent>>()
+                .lock()
+                .ok()
+                .and_then(|r| r.file.clone())
+        }
+        .filter(|p| p.exists())
+        .ok_or("No hay una captura reciente disponible.")?;
+        let mut open = Command::new("/usr/bin/open");
+        open.arg(path);
+        if run(open)? {
+            return Ok(());
+        }
+        return Err("No se pudo abrir en el Finder o en Vista Previa.".into());
+    }
+
     let mode = match id {
         "save-area" => Mode::Area,
         "save-window" => Mode::Window,
@@ -86,7 +240,7 @@ async fn task(app: &AppHandle, id: &str) -> Result<(), String> {
     };
     if !pin::allowed()? {
         pin::prefs()?;
-        return Ok(());
+        return Err("Falta permiso de grabación de pantalla. Activa iNexoTools en Ajustes y vuelve a abrirlo si macOS te lo pide.".into());
     }
     if BUSY.swap(true, Ordering::AcqRel) {
         return Err("Ya hay una captura o grabación abierta.".into());
@@ -110,35 +264,43 @@ async fn task(app: &AppHandle, id: &str) -> Result<(), String> {
             .path()
             .download_dir()
             .map_err(|e| format!("No se encontró Descargas: {e}"))?;
-        tauri::async_runtime::spawn_blocking(move || {
-            let stamp = Command::new("/bin/date")
-                .arg("+%Y-%m-%d_%H-%M-%S")
-                .output()
-                .ok()
-                .filter(|o| o.status.success())
-                .and_then(|o| String::from_utf8(o.stdout).ok())
-                .map(|s| s.trim().to_owned())
-                .filter(|s| {
-                    s.len() == 19
-                        && s.bytes()
-                            .all(|c| c.is_ascii_digit() || c == b'-' || c == b'_')
-                })
-                .unwrap_or_else(|| {
-                    std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .unwrap_or_default()
-                        .as_secs()
-                        .to_string()
-                });
+        let saved = tauri::async_runtime::spawn_blocking(move || {
+            let stamp = timestamp();
             save_download(&downloads, &stamp, &bytes)
         })
         .await
         .map_err(|e| e.to_string())??;
+        if let Ok(mut recent) = app.state::<std::sync::Mutex<Recent>>().lock() {
+            recent.mode = Some(id.to_owned());
+            recent.file = Some(saved);
+        }
     }
     Ok(())
 }
 
-fn save_download(dir: &Path, stamp: &str, data: &[u8]) -> Result<PathBuf, String> {
+pub(crate) fn timestamp() -> String {
+    Command::new("/bin/date")
+        .arg("+%Y-%m-%d_%H-%M-%S")
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .map(|s| s.trim().to_owned())
+        .filter(|s| {
+            s.len() == 19
+                && s.bytes()
+                    .all(|c| c.is_ascii_digit() || c == b'-' || c == b'_')
+        })
+        .unwrap_or_else(|| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs()
+                .to_string()
+        })
+}
+
+pub(crate) fn save_download(dir: &Path, stamp: &str, data: &[u8]) -> Result<PathBuf, String> {
     use std::io::Write;
     let staging = dir.join("IA-Temporal");
     fs::create_dir_all(&staging).map_err(|e| e.to_string())?;

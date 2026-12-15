@@ -3,13 +3,15 @@
     windows_subsystem = "windows"
 )]
 
+#[cfg(target_os = "linux")]
+mod linux_portal;
 #[cfg(target_os = "macos")]
 mod mac_menu;
 mod modes;
 #[cfg(target_os = "macos")]
 mod pin;
+mod shortcuts;
 use modes::Mode;
-#[cfg(not(target_os = "macos"))]
 use tauri::Emitter;
 
 use std::{
@@ -22,7 +24,7 @@ use tauri::{
     ipc::Response,
     menu::{Menu, MenuItem, PredefinedMenuItem, Submenu},
     tray::TrayIconBuilder,
-    Manager, WindowEvent,
+    Manager,
 };
 use tauri_plugin_dialog::DialogExt;
 
@@ -91,7 +93,7 @@ fn capture_system(p: &Path, mode: Mode) -> Result<bool, String> {
             return run(c);
         }
         if mode == Mode::Window {
-            return Err("Selección de ventanas no disponible en este escritorio. Usa Área y enmarca la ventana.".into());
+            return linux_portal::capture(p, mode);
         }
         let o = Command::new("slurp").output().map_err(|e| e.to_string())?;
         if !o.status.success() {
@@ -142,7 +144,7 @@ fn capture_system(p: &Path, mode: Mode) -> Result<bool, String> {
         .arg(p);
         return run(c);
     }
-    Err("No se encontró un capturador del escritorio. En Hyprland instala grim y slurp; también puedes importar una captura del sistema.".into())
+    linux_portal::capture(p, mode)
 }
 
 #[cfg(target_os = "windows")]
@@ -191,6 +193,10 @@ fn capture_folder() -> Result<PathBuf, String> {
 #[tauri::command]
 async fn capture(window: tauri::WebviewWindow, mode: String) -> Result<Response, String> {
     let mode = Mode::from(&mode)?;
+    #[cfg(target_os = "macos")]
+    if !pin::allowed()? {
+        return Err("Falta permiso de grabación de pantalla. Ábrelo desde iNexoTools → Preferencias → Permiso de captura.".into());
+    }
     if BUSY.swap(true, Ordering::AcqRel) {
         return Err("Ya hay una captura abierta.".into());
     }
@@ -248,31 +254,43 @@ fn valid_png(data: &[u8]) -> Result<(), String> {
 #[tauri::command]
 async fn save_png(app: tauri::AppHandle, data: Vec<u8>) -> Result<bool, String> {
     valid_png(&data)?;
-    let selection = tauri::async_runtime::spawn_blocking(move || {
-        app.dialog()
-            .file()
-            .add_filter("Imagen PNG", &["png"])
-            .set_file_name("captura.png")
-            .blocking_save_file()
-    })
-    .await
-    .map_err(|e| e.to_string())?;
-    let Some(file) = selection else {
-        return Ok(false);
-    };
-    let path = file.into_path().map_err(|e| e.to_string())?;
-    let mut f = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&path)
-        .map_err(|e| format!("No se guardó; usa un nombre de archivo que no exista. {e}"))?;
-    use std::io::Write;
-    if let Err(e) = f.write_all(&data) {
-        drop(f);
-        let _ = fs::remove_file(path);
-        return Err(e.to_string());
+    #[cfg(target_os = "macos")]
+    {
+        let downloads = app.path().download_dir().map_err(|e| e.to_string())?;
+        return tauri::async_runtime::spawn_blocking(move || {
+            mac_menu::save_download(&downloads, &mac_menu::timestamp(), &data).map(|_| true)
+        })
+        .await
+        .map_err(|e| e.to_string())?;
     }
-    Ok(true)
+    #[cfg(not(target_os = "macos"))]
+    {
+        let selection = tauri::async_runtime::spawn_blocking(move || {
+            app.dialog()
+                .file()
+                .add_filter("Imagen PNG", &["png"])
+                .set_file_name("captura.png")
+                .blocking_save_file()
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+        let Some(file) = selection else {
+            return Ok(false);
+        };
+        let path = file.into_path().map_err(|e| e.to_string())?;
+        let mut f = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .map_err(|e| format!("No se guardó; usa un nombre de archivo que no exista. {e}"))?;
+        use std::io::Write;
+        if let Err(e) = f.write_all(&data) {
+            drop(f);
+            let _ = fs::remove_file(path);
+            return Err(e.to_string());
+        }
+        Ok(true)
+    }
 }
 
 #[tauri::command]
@@ -308,7 +326,11 @@ fn show(w: &tauri::WebviewWindow) {
 }
 
 fn main() {
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    if shortcuts::supported() {
+        builder = builder.plugin(tauri_plugin_global_shortcut::Builder::new().build());
+    }
+    builder
         .plugin(tauri_plugin_dialog::init())
         .manage(std::sync::Mutex::new(None::<arboard::Clipboard>))
         .invoke_handler(tauri::generate_handler![
@@ -321,10 +343,11 @@ fn main() {
             modes::paste_image,
             modes::copy_text
         ])
-        .on_window_event(|w, e| {
-            if let WindowEvent::CloseRequested { api, .. } = e {
+        .on_window_event(|_w, _e| {
+            #[cfg(not(target_os = "macos"))]
+            if let tauri::WindowEvent::CloseRequested { api, .. } = _e {
                 api.prevent_close();
-                let _ = w.hide();
+                let _ = _w.hide();
             }
         })
         .setup(|app| {
@@ -332,7 +355,13 @@ fn main() {
             {
                 app.set_activation_policy(tauri::ActivationPolicy::Accessory);
                 let _ = pin::allowed();
+                let requested = std::env::args().any(|a| a == "--enable-login");
+                let _ = pin::login(if requested { 1 } else { -1 });
+                if std::env::args().any(|a| a == "--verify-installation") {
+                    let _ = pin::verify_capture();
+                }
             }
+            let _ = shortcuts::start(app.handle());
             #[cfg(target_os = "macos")]
             let menu = mac_menu::menu(app)?;
             #[cfg(not(target_os = "macos"))]
@@ -373,10 +402,11 @@ fn main() {
                 let paste = item("paste", "Pegar imagen")?;
                 let edit = item("edit", "Abrir editor")?;
                 let quit = item("quit", "Salir de iNexoTools")?;
+                let shortcuts = shortcuts::menu(app)?;
                 let menu = Menu::with_items(
                     app,
                     &[
-                        &area, &capture, &ocr, &record, &divider, &paste, &edit, &quit,
+                        &area, &capture, &ocr, &record, &divider, &paste, &edit, &shortcuts, &quit,
                     ],
                 )?;
                 menu
@@ -420,7 +450,14 @@ fn main() {
                     }
                 }
                 #[cfg(not(target_os = "macos"))]
-                _ => {}
+                id => {
+                    if let Some(result) = shortcuts::choose(app, id) {
+                        app.dialog()
+                            .message(result.unwrap_or_else(|e| e))
+                            .title("iNexoTools")
+                            .show(|_| {});
+                    }
+                }
             })
             .build(app)?;
             #[cfg(not(target_os = "macos"))]

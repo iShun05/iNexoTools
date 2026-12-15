@@ -1,4 +1,4 @@
-import {region, draw} from './geometry.mjs';
+import {region, draw, paintMask} from './geometry.mjs';
 
 const $ = id => document.getElementById(id);
 const invoke = window.__TAURI__.core.invoke;
@@ -13,7 +13,7 @@ const pos = e => {
           y:Math.min(canvas.height,Math.max(0,(e.clientY-box.top)*canvas.height/box.height))};
 };
 const sync=()=>{
-  ['copy','save','ocr'].forEach(id=>$(id).disabled=!base||busy);
+  ['copy','save','ocr'].forEach(id=>$(id).disabled=!base||busy||!!drag);
   $('undo').disabled=!history.length||busy;
   $('take').disabled=busy;
   $('size').textContent=base ? `${canvas.width} × ${canvas.height}` : '';
@@ -67,6 +67,7 @@ async function record(whole){
   finally{busy=false;sync();}
 }
 async function pngBytes(){
+  display(); // Export committed pixels only, never the active selection preview.
   const b=await new Promise(r=>canvas.toBlob(r,'image/png'));
   if(!b||b.size>64*1024*1024)throw Error('No se pudo generar un PNG de hasta 64 MB.');
   return Array.from(new Uint8Array(await b.arrayBuffer()));
@@ -95,6 +96,17 @@ function crop(m){
   v.getContext('2d').drawImage(canvas,x,y,w,h,0,0,v.width,v.height);
   base=v;marks=[];canvas.width=v.width;canvas.height=v.height;display();sync();setStatus('Imagen recortada');
 }
+function redact(m){
+  display();
+  const next=document.createElement('canvas');
+  next.width=canvas.width; next.height=canvas.height;
+  const out=next.getContext('2d',{alpha:false});
+  out.drawImage(canvas,0,0);
+  if(!paintMask(out,m.a,m.b,next.width,next.height))return;
+  base=next; marks=[]; history=[];
+  $('ocr-text').value='';
+  display();sync();setStatus('Censura aplicada al PNG. El historial de edición se ha borrado.');
+}
 function textAt(m){
   const d=$('text-dialog'); d.returnValue='';$('label-text').value='';d.showModal();$('label-text').focus();
   d.addEventListener('close',()=>{ if(d.returnValue==='accept'){
@@ -106,7 +118,7 @@ canvas.addEventListener('pointerdown',e=>{
   const a=pos(e),color=$('tint').value;
   const m={kind:tool,a,b:a,color,weight:Math.max(3,Math.max(canvas.width,canvas.height)/310)};
   if(tool==='text'){textAt(m);return;}
-  canvas.setPointerCapture(e.pointerId); drag={...m,points:[a]};
+  canvas.setPointerCapture(e.pointerId); drag={...m,points:[a]};sync();
 });
 canvas.addEventListener('pointermove',e=>{
   if (!drag) return;
@@ -116,11 +128,15 @@ canvas.addEventListener('pointerup',e=>{
   if(!drag)return;
   const m={...drag,b:pos(e)};drag=null;
   if(m.kind==='crop')crop(m);
-  else if(Math.hypot(m.b.x-m.a.x,m.b.y-m.a.y)>1)add(m);else display();
+  else if(m.kind==='mask' && Math.abs(m.a.x-m.b.x)>=1 && Math.abs(m.a.y-m.b.y)>=1)redact(m);
+  else if(m.kind!=='mask' && Math.hypot(m.b.x-m.a.x,m.b.y-m.a.y)>1)add(m);else display();
+  sync();
 });
-canvas.addEventListener('pointercancel',()=>{drag=null;display();});
+canvas.addEventListener('pointercancel',()=>{drag=null;display();sync();});
 for (const el of document.querySelectorAll('[data-tool]')) el.onclick=()=>{
-  tool=el.dataset.tool;for(const b of document.querySelectorAll('[data-tool]'))b.setAttribute('aria-pressed',String(b===el));
+  tool=el.dataset.tool;
+  if(tool==='mask')setStatus('Arrastra sobre los datos que quieras censurar. Se borrará el historial de edición.');
+  for(const b of document.querySelectorAll('[data-tool]'))b.setAttribute('aria-pressed',String(b===el));
 };
 $('open').onclick=()=>$('file').click();
 $('file').onchange=async e=>{const f=e.target.files[0];if(f)try{await load(f);if(ocrAfterPaste){ocrAfterPaste=false;await readText();}}catch(x){setStatus(String(x));}e.target.value='';};
@@ -139,8 +155,16 @@ $('copy').onclick=()=>output('copy_png');$('save').onclick=()=>output('save_png'
 window.__TAURI__.event.listen('tray-action',({payload})=>{
   if(payload==='record'||payload==='record-full')record(payload==='record-full');
   else if(payload==='paste')pasteImage();
+  else if(payload==='redact-area')startRedaction();
   else take(payload);
 }).catch(e=>setStatus(String(e)));
 document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'&&!$('text-dialog').open){e.preventDefault();undo();}});
 
 window.__TAURI__.event.listen("tray-notice",({payload})=>setStatus(String(payload))).catch(e=>setStatus(String(e)));
+
+function startRedaction(){
+  const mask=document.querySelector('[data-tool="mask"]');
+  if(mask)mask.click();
+  void take('area');
+}
+if(window.__INEXO_START==='redact-area')startRedaction();
