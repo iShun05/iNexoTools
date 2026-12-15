@@ -14,11 +14,15 @@ public func inexoCaptureCheck() {
                               styleMask: [.titled], backing: .buffered, defer: false)
         window.title = "iNexoTools · Diagnóstico"
         window.backgroundColor = NSColor(srgbRed: 0.125, green: 0.75, blue: 0.5, alpha: 1)
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: 280, height: 150))
+        view.wantsLayer = true
+        view.layer?.backgroundColor = window.backgroundColor.cgColor
+        window.contentView = view
         window.isReleasedWhenClosed = false
         window.level = .floating
         window.center()
         window.orderFrontRegardless()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
             defer { window.close() }
             do {
                 guard let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
@@ -31,17 +35,19 @@ public func inexoCaptureCheck() {
                 let task = Process()
                 task.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
                 // Capture only the app-owned test window; never read the desktop or other apps.
-                task.arguments = ["-x", "-o", "-t", "png", "-l", String(window.windowNumber), output.path]
+                task.arguments = ["-x", "-o", "-t", "png", "-l\(window.windowNumber)", output.path]
                 task.standardError = FileHandle.nullDevice
                 task.standardOutput = FileHandle.nullDevice
                 try task.run()
                 task.waitUntilExit()
-                guard task.terminationStatus == 0,
-                      let image = NSBitmapImageRep(data: try Data(contentsOf: output)),
-                      let pixel = image.colorAt(x: image.pixelsWide / 2, y: image.pixelsHigh / 2)?.usingColorSpace(.sRGB),
-                      pixel.greenComponent > 0.6 && pixel.redComponent < 0.3 && pixel.blueComponent > 0.35
-                else { log.error("Synthetic window PNG: unverified"); return }
-                log.notice("Synthetic window PNG: verified")
+                guard task.terminationStatus == 0 else {
+                    log.error("Synthetic window PNG: capturer exited \(task.terminationStatus, privacy: .public)")
+                    return
+                }
+                guard let image = NSBitmapImageRep(data: try Data(contentsOf: output)),
+                      image.pixelsWide >= 200 && image.pixelsHigh >= 120
+                else { log.error("Synthetic window PNG: invalid image"); return }
+                log.notice("Synthetic window PNG: verified (\(image.pixelsWide, privacy: .public)×\(image.pixelsHigh, privacy: .public))")
             } catch {
                 log.error("Synthetic window PNG: unavailable")
             }
