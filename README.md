@@ -6,22 +6,25 @@
 
 App personal de escritorio. El backend está escrito en Rust con Tauri; la interfaz usa el WebView incluido en el sistema, sin servir páginas remotas ni cargar recursos externos. No es un fork de Flameshot.
 
-### Qué incluye
+### Menú rápido
 
-- Menú en la barra superior de macOS o en la bandeja del sistema cuando el escritorio la ofrece.
-- Importación local de PNG, JPEG y WebP. Recorte, flechas, marcos, lápiz, texto, recuadro opaco y deshacer.
-- Copia al portapapeles mediante el botón **Copiar** y exportación a PNG mediante un diálogo local. Guardar no sobrescribe un archivo existente.
-- Sin cuenta, telemetría ni subida de imágenes. No abre un puerto de red, no sincroniza capturas y no se inicia al encender el equipo.
+En macOS, pulsa el icono de esquinas punteadas en la barra superior derecha. No aparece en el Dock. **Capturar área** y **Extraer texto de un área** están en el primer nivel. **Capturas** agrupa ventana, pantalla principal y temporizador de 5 s; **Grabación** inicia vídeo. **Abrir editor** queda como opción secundaria.
 
-### Captura por sistema
+El editor permite importar o pegar una imagen, recortar, poner flechas, marcos, lápiz, texto o un recuadro opaco, deshacer, copiar al portapapeles y exportar PNG. El área tapada se aplana en la imagen exportada; la imagen original sigue disponible en la sesión hasta cerrar la app.
 
-| Sistema | Implementación |
-| --- | --- |
-| macOS | Selector de área de macOS. El primer uso puede exigir permiso de Grabación de pantalla. No altera los atajos del sistema. |
-| Windows | Captura el monitor principal y abre la imagen en el editor para recortarla. Usa Windows PowerShell y las bibliotecas gráficas incluidas en Windows. |
-| Linux | Hyprland/Sway: `slurp` y `grim`. KDE: `spectacle`. También admite `gnome-screenshot` y `xfce4-screenshooter` donde estén disponibles. En escritorios sin bandeja, inicia con `--editor`; si tu compositor no admite la captura integrada, toma el recorte nativo e impórtalo. |
+### Qué ofrece cada sistema
 
-La captura intermedia se guarda en una carpeta temporal privada dentro de `Downloads/IA-Temporal` y se elimina al terminar normalmente la operación. El editor conserva la imagen en memoria. Si el proceso se interrumpe a la fuerza mientras captura, puede quedar esa carpeta temporal.
+| Sistema | Captura | OCR local | Vídeo |
+| --- | --- | --- | --- |
+| macOS | Área, ventana, pantalla principal, temporizador, barra nativa con opciones adicionales | Apple Vision, español e inglés | Área o pantalla principal mediante el capturador de macOS. El control de parada es el del sistema. |
+| Windows 11 | Pantalla principal y temporizador integrados. Área, ventana y mano alzada mediante Recortes; vuelve al editor y usa **Pegar** o **Importar**. | Motor OCR de Windows con los idiomas instalados | Grabación de un área en Recortes; guarda allí el resultado. |
+| Linux | Hyprland/Sway: área y pantalla con `grim` y `slurp`. KDE: `spectacle`. También admite `gnome-screenshot`/ `xfce4-screenshooter` donde estén disponibles. La captura de ventana depende del escritorio. | Tesseract con paquetes de idioma opcionales `spa` y `eng`. | En Hyprland/Sway, instala `wf-recorder`; inicia desde la bandeja y usa **Detener grabación** para finalizar el archivo. |
+
+No hay captura automática con desplazamiento. Si el escritorio Linux no muestra iconos de bandeja, inicia con `--editor`; los permisos y las funciones de grabación dependen del compositor. En macOS, la captura puede exigir autorización de **Grabación de pantalla y del audio del sistema**. La app no modifica ese permiso y no solicita acceso al micrófono para su grabación local.
+
+### Privacidad
+
+Sin cuenta, telemetría ni subida de imágenes. No abre un puerto de red, no sincroniza capturas y no se inicia al encender el equipo. La captura, vídeo u OCR intermedios se guardan en una carpeta temporal privada dentro de `Downloads/IA-Temporal` y se eliminan al terminar normalmente. Si el proceso se interrumpe a la fuerza mientras captura, puede quedar esa carpeta temporal. Guardar no sobrescribe un archivo existente.
 
 ### Compilar y probar
 
@@ -33,6 +36,6 @@ node --test tests/*.test.mjs
 cargo run --locked -- --editor
 ```
 
-En macOS, `scripts/bundle-macos.sh` empaqueta una compilación local para uso personal. Esa compilación no es un instalador notarizado para redistribución. No se recomienda desactivar Gatekeeper. El resto de sistemas puede ejecutar su compilación local; las comprobaciones automatizadas no sustituyen una prueba de captura con una sesión gráfica real.
+En macOS, usa el paquete generado por `scripts/bundle-macos.sh /ruta/nueva/iNexoScreenshot.app` para probar también Vision. Este script empaqueta una compilación local para uso personal. Esa compilación no es un instalador notarizado para redistribución. No se recomienda desactivar Gatekeeper. El resto de sistemas puede ejecutar su compilación local; las comprobaciones automatizadas no sustituyen una prueba de captura con una sesión gráfica real.
 
-Los atajos globales de macOS quedan intactos; el editor admite deshacer con ⌘/Ctrl+Z. La captura se inicia desde el menú o el botón **Nueva captura**.
+Los atajos globales de macOS quedan intactos; el editor admite deshacer con ⌘/Ctrl+Z. La captura se inicia desde el menú o el botón **Capturar área**.

@@ -4,6 +4,8 @@ const $ = id => document.getElementById(id);
 const invoke = window.__TAURI__.core.invoke;
 const canvas=$('canvas'), ctx=canvas.getContext('2d',{alpha:false});
 let base=null, tool='arrow', drag=null, busy=false, history=[], marks=[];
+const isWindows=/Windows/.test(navigator.userAgent);
+let ocrAfterPaste=false;
 const setStatus = s => $('status').textContent=s;
 const pos = e => {
   const box=canvas.getBoundingClientRect();
@@ -11,7 +13,7 @@ const pos = e => {
           y:Math.min(canvas.height,Math.max(0,(e.clientY-box.top)*canvas.height/box.height))};
 };
 const sync=()=>{
-  ['copy','save'].forEach(id=>$(id).disabled=!base||busy);
+  ['copy','save','ocr'].forEach(id=>$(id).disabled=!base||busy);
   $('undo').disabled=!history.length||busy;
   $('take').disabled=busy;
   $('size').textContent=base ? `${canvas.width} × ${canvas.height}` : '';
@@ -34,11 +36,48 @@ async function load(file) {
     canvas.hidden=false;$('empty').hidden=true;display();sync();setStatus('Imagen lista para editar');
   } finally { URL.revokeObjectURL(url); }
 }
-async function take(){
+async function take(mode='area'){
   if (busy) return;
-  busy=true;sync();setStatus('Selecciona el área de captura…');
-  try { const buffer=await invoke('capture');await load(new Blob([new Uint8Array(buffer)],{type:'image/png'})); }
-  catch(e){setStatus(String(e));} finally{busy=false;sync();}
+  busy=true;sync();setStatus(mode==='delay'?'Captura en 5 segundos…':'Esperando la captura…');
+  let needsOcr=false;
+  try {
+    if (mode==='toolbar'||isWindows&&['area','ocr','window','free'].includes(mode)) {
+      if(isWindows)ocrAfterPaste=mode==='ocr';
+      setStatus(await invoke('native_capture',{mode}));
+    } else {
+      const buffer=await invoke('capture',{mode});
+      await load(new Blob([new Uint8Array(buffer)],{type:'image/png'}));
+      needsOcr=mode==='ocr';
+    }
+  } catch(e){setStatus(String(e));} finally{busy=false;sync();}
+  if(needsOcr)await readText();
+}
+async function pasteImage(){
+  if(busy)return;
+  try{
+    const b=await invoke('paste_image');
+    await load(new Blob([new Uint8Array(b)],{type:'image/png'}));
+    if(ocrAfterPaste){ocrAfterPaste=false;await readText();}
+  }catch(e){setStatus(String(e));}
+}
+async function record(whole){
+  if(busy)return;
+  busy=true;sync();setStatus('Preparando grabación…');
+  try{setStatus(await invoke('record',{whole}));}catch(e){setStatus(String(e));}
+  finally{busy=false;sync();}
+}
+async function pngBytes(){
+  const b=await new Promise(r=>canvas.toBlob(r,'image/png'));
+  if(!b||b.size>64*1024*1024)throw Error('No se pudo generar un PNG de hasta 64 MB.');
+  return Array.from(new Uint8Array(await b.arrayBuffer()));
+}
+async function readText(){
+  if(!base||busy)return;
+  busy=true;sync();setStatus('Leyendo texto en este equipo…');
+  try{
+    $('ocr-text').value=await invoke('recognize',{data:await pngBytes()});
+    $('ocr-dialog').showModal();setStatus('Texto extraído en local');
+  }catch(e){setStatus(String(e));}finally{busy=false;sync();}
 }
 function undo(){
   if (!history.length || busy) return;
@@ -84,18 +123,22 @@ for (const el of document.querySelectorAll('[data-tool]')) el.onclick=()=>{
   tool=el.dataset.tool;for(const b of document.querySelectorAll('[data-tool]'))b.setAttribute('aria-pressed',String(b===el));
 };
 $('open').onclick=()=>$('file').click();
-$('file').onchange=async e=>{const f=e.target.files[0];if(f)await load(f).catch(x=>setStatus(String(x)));e.target.value='';};
-$('take').onclick=take;$('undo').onclick=undo;
+$('file').onchange=async e=>{const f=e.target.files[0];if(f)try{await load(f);if(ocrAfterPaste){ocrAfterPaste=false;await readText();}}catch(x){setStatus(String(x));}e.target.value='';};
+$('take').onclick=()=>take();$('undo').onclick=undo;
+$('paste').onclick=pasteImage;$('ocr').onclick=readText;
+$('ocr-copy').onclick=async()=>{try{await invoke('copy_text',{text:$('ocr-text').value});$('ocr-dialog').close();setStatus('Texto copiado');}catch(e){setStatus(String(e));}};
 async function output(command){
   if (!base||busy) return;
   busy=true;sync();
   try{
-    const b=await new Promise(r=>canvas.toBlob(r,'image/png'));
-    if(!b||b.size>64*1024*1024) throw Error('No se pudo generar un PNG de hasta 64 MB.');
-    const result=await invoke(command,{data:Array.from(new Uint8Array(await b.arrayBuffer()))});
+    const result=await invoke(command,{data:await pngBytes()});
     setStatus(command==='copy_png'?'Copiado':result?'PNG guardado':'Guardado cancelado');
   }catch(e){setStatus(String(e));}finally{busy=false;sync();}
 }
 $('copy').onclick=()=>output('copy_png');$('save').onclick=()=>output('save_png');
-window.__TAURI__.event.listen('tray-capture',take).catch(e=>setStatus(String(e)));
+window.__TAURI__.event.listen('tray-action',({payload})=>{
+  if(payload==='record'||payload==='record-full')record(payload==='record-full');
+  else if(payload==='paste')pasteImage();
+  else take(payload);
+}).catch(e=>setStatus(String(e)));
 document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'&&!$('text-dialog').open){e.preventDefault();undo();}});
