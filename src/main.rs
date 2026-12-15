@@ -329,7 +329,10 @@ fn main() {
         })
         .setup(|app| {
             #[cfg(target_os = "macos")]
-            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            {
+                app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+                let _ = pin::allowed();
+            }
             #[cfg(target_os = "macos")]
             let menu = mac_menu::menu(app)?;
             #[cfg(not(target_os = "macos"))]

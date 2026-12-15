@@ -7,13 +7,14 @@ if [[ $# != 1 || -e "$1" || "$1" != *.app ]]; then
   exit 2
 fi
 app="$1"
+sign_identity="${INEXO_SIGN_IDENTITY:--}"
 cargo build --locked --release
 mkdir -p "$app/Contents"/{MacOS,Resources}
 install -m 755 "$target/release/inexotools" "$app/Contents/MacOS/inexotools"
 xcrun swiftc -O scripts/ocr-macos.swift -o "$app/Contents/MacOS/inexo-vision"
-/usr/bin/codesign --force --sign - "$app/Contents/MacOS/inexo-vision"
+/usr/bin/codesign --force --sign "$sign_identity" "$app/Contents/MacOS/inexo-vision"
 xcrun swiftc -O -emit-library -module-name InexoPin scripts/PinBridge.swift scripts/FloatingNote.swift -o "$app/Contents/MacOS/libInexoPin.dylib"
-/usr/bin/codesign --force --sign - "$app/Contents/MacOS/libInexoPin.dylib"
+/usr/bin/codesign --force --sign "$sign_identity" "$app/Contents/MacOS/libInexoPin.dylib"
 cp icons/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -33,5 +34,5 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 /usr/bin/plutil -lint "$app/Contents/Info.plist"
-/usr/bin/codesign --force --sign - "$app"
+/usr/bin/codesign --force --sign "$sign_identity" "$app"
 /usr/bin/codesign --verify --strict --verbose=2 "$app"

@@ -15,36 +15,44 @@ def png(path, size, pixel):
     path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size,size,8,6,0,0,0)) +
                      chunk(b"IDAT", zlib.compress(rows,9)) + chunk(b"IEND",b""))
 
-def distance(x,y,a,b):
-    vx,vy = b[0]-a[0], b[1]-a[1]
-    t=max(0,min(1,((x-a[0])*vx+(y-a[1])*vy)/(vx*vx+vy*vy)))
-    return math.hypot(x-a[0]-t*vx,y-a[1]-t*vy)
+def glyph():
+    # Matriz de los controles; tres ajustes con tiradores de color menta.
+    cells={}
+    for y,k in [(-6,-4),(0,3),(6,-1)]:
+        for x in range(-9,10): cells[(x,y)]=1
+        for dy in (-2,-1,0,1,2):
+            for dx in (-1,0,1):
+                if abs(dy)==2 and abs(dx)==1: continue
+                cells[(k+dx,y+dy)]=2
+    return cells
 
-def mark(x,y):
-    # Caja compacta, asa y cierres. Los tres puntos menta enlazan con iNexoTTY.
-    outline=[((.20,.38),(.80,.38)),((.80,.38),(.80,.70)),
-             ((.80,.70),(.20,.70)),((.20,.70),(.20,.38)),
-             ((.40,.38),(.40,.27)),((.40,.27),(.60,.27)),((.60,.27),(.60,.38)),
-             ((.20,.48),(.34,.48)),((.66,.48),(.80,.48))]
-    d=min(distance(x,y,a,b) for a,b in outline)
-    dd=min(math.hypot(x-z,y-.55) for z in (.40,.50,.60))
-    edge=max(0,min(1,(.032-d)*75))
-    dot=max(0,min(1,(.035-dd)*75))
-    return (2,dot) if dot>edge else (1,edge) if edge else (0,0)
+CELLS = glyph()
+
+def raster(x,y,step,bar=False):
+    gx,gy=(x-.5)/step,(y-.5)/step
+    ix,iy=round(gx),round(gy)
+    mark=CELLS.get((ix,iy),0)
+    distance=math.hypot(gx-ix,gy-iy)
+    if bar:
+        return (0,0,0,round(max(0,min(1,(.47-distance)*4))*255) if mark else 0)
+    if mark:
+        radius=.43 if (ix+iy)%5 else .36
+        a=max(0,min(1,(radius-distance)*7))
+        color=(154,229,202) if mark==2 else (248,249,249)
+        return (*[round(c*a) for c in color],255)
+    haze = max(0,1-math.hypot(gx/13,gy/13))
+    faint=round(34*haze*max(0,min(1,(.20-distance)*8)))
+    return (faint,faint,faint,255)
 
 def app(x,y):
-    # Esquinas transparentes; el fondo oscuro forma parte del icono de la aplicación.
-    d=math.hypot(max(abs(x-.5)-.27,0), max(abs(y-.5)-.27,0))
-    bg=max(0,min(1,(.20-d)*250))
-    m,a=mark(x,y)
-    base=(12,15,19)
-    fg=(130,255,207) if m==2 else (246,248,255) if m==1 else base
-    return (*[round(b+(f-b)*a) for b,f in zip(base,fg)],round(bg*255))
+    # Negro puro y trama de puntos tenue, como iNexoTTY e iNexoKey.
+    d=math.hypot(max(abs(x-.5)-.30,0), max(abs(y-.5)-.30,0))
+    alpha=max(0,min(1,(.192-d)*256))
+    r,g,b,_=raster(x,y,.032)
+    return (r,g,b,round(alpha*255))
 
 def tray(x,y):
-    # Plantilla monocroma; macOS escoge el color de la barra.
-    m,a=mark((x-.5)*.8+.5,(y-.5)*.8+.5)
-    return (0,0,0,round(a*255) if m else 0)
+    return raster(x,y,.036,True)
 
 root.mkdir(exist_ok=True)
 png(root/"app.png",256,app)

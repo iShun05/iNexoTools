@@ -3,6 +3,7 @@ import CoreGraphics
 import CoreImage
 import CoreMedia
 import ScreenCaptureKit
+import OSLog
 
 @_cdecl("inexo_pin_choose")
 public func inexoPinChoose() {
@@ -197,7 +198,10 @@ private final class PinFrames: NSObject, SCStreamOutput, SCStreamDelegate {
 
 @_cdecl("inexo_capture_allowed")
 public func inexoCaptureAllowed() -> Int32 {
-    CGPreflightScreenCaptureAccess() ? 1 : 0
+    let allowed = CGPreflightScreenCaptureAccess()
+    Logger(subsystem: "dev.inexo.screenshot", category: "Permission")
+        .notice("ScreenCapture status: \(allowed ? "granted" : "missing", privacy: .public)")
+    return allowed ? 1 : 0
 }
 
 @_cdecl("inexo_capture_settings")
