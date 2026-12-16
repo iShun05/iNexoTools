@@ -174,9 +174,9 @@ private struct ToolsPanel: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 Group {
-                    if canTheme, let url = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
-                       let art = NSImage(contentsOf: url) {
-                        Image(nsImage: art).resizable().interpolation(.high).scaledToFit()
+                    if canTheme {
+                        CanBadge(fill: Tab.capture.canFill, tint: Tab.capture.tint)
+                            .frame(width: 17, height: 25)
                     } else {
                         Image(systemName: "slider.horizontal.3")
                             .font(.system(size: 16, weight: .semibold))

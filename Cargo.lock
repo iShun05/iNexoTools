@@ -1573,7 +1573,7 @@ dependencies = [
 
 [[package]]
 name = "inexotools"
-version = "0.7.2"
+version = "0.7.3"
 dependencies = [
  "arboard",
  "gio",

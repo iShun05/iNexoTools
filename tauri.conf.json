@@ -1,6 +1,6 @@
 {
   "productName": "iNexoTools",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "identifier": "dev.inexo.screenshot",
   "build": { "frontendDist": "./ui" },
   "app": {
