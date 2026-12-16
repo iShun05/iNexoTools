@@ -18,6 +18,9 @@ xcrun swiftc -O -emit-library -module-name InexoPin scripts/PinBridge.swift scri
 cp "${INEXO_APP_ICON:-icons/AppIcon.icns}" "$app/Contents/Resources/AppIcon.icns"
 cp "${INEXO_TRAY_ICON:-icons/tray.png}" "$app/Contents/Resources/TrayIcon.png"
 cp scripts/iNexoTools.sdef "$app/Contents/Resources/"
+if [[ "${INEXO_PERSONAL_CAN_THEME:-0}" == 1 ]]; then
+  touch "$app/Contents/Resources/PersonalCanTheme.flag"
+fi
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -25,8 +28,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>iNexoTools</string>
 <key>CFBundleDisplayName</key><string>iNexoTools</string>
 <key>CFBundleIdentifier</key><string>dev.inexo.screenshot</string>
-<key>CFBundleVersion</key><string>8</string>
-<key>CFBundleShortVersionString</key><string>0.7.0</string>
+<key>CFBundleVersion</key><string>9</string>
+<key>CFBundleShortVersionString</key><string>0.7.1</string>
 <key>CFBundleExecutable</key><string>inexotools</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>

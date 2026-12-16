@@ -113,7 +113,7 @@ public func inexoMenuToggle() {
         background.wantsLayer = true
         background.layer?.cornerRadius = 14
         background.layer?.masksToBounds = true
-        let content = NSHostingView(rootView: ToolsPanel(flags: state()) { [weak self] id in
+        let content = NSHostingView(rootView: ToolsPanel(flags: state(), canTheme: Bundle.main.url(forResource: "PersonalCanTheme", withExtension: "flag") != nil) { [weak self] id in
             guard let self else { return }
             self.window?.close()
             id.withCString { self.action($0) }
@@ -138,13 +138,34 @@ private struct ToolsPanel: View {
         case recent = "Reciente"
         case awake = "Reposo"
         case settings = "Ajustes"
+
+        var tint: Color {
+            switch self {
+            case .capture: return Color(red: 0.62, green: 0.67, blue: 0.70)
+            case .recent: return Color(red: 0.40, green: 0.72, blue: 0.23)
+            case .awake: return Color(red: 0.90, green: 0.48, blue: 0.17)
+            case .settings: return Color(red: 0.22, green: 0.63, blue: 0.78)
+            }
+        }
+
+        var canFill: Color {
+            switch self {
+            case .capture: return Color(red: 0.89, green: 0.91, blue: 0.92)
+            case .recent: return Color(red: 0.13, green: 0.15, blue: 0.13)
+            case .awake: return Color(red: 0.97, green: 0.62, blue: 0.27)
+            case .settings: return Color(red: 0.29, green: 0.72, blue: 0.83)
+            }
+        }
     }
 
     let flags: Int32
+    let canTheme: Bool
     let invoke: (String) -> Void
     @State private var tab: Tab = .capture
     @State private var hoverID: String?
-    private let accent = Color(red: 0.32, green: 0.74, blue: 0.58)
+    private var accent: Color {
+        canTheme ? tab.tint : Color(red: 0.32, green: 0.74, blue: 0.58)
+    }
     private let grid = [
         GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)
     ]
@@ -152,12 +173,20 @@ private struct ToolsPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(accent)
-                    .frame(width: 34, height: 34)
-                    .background(accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 9))
-                    .accessibilityHidden(true)
+                Group {
+                    if canTheme, let url = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
+                       let art = NSImage(contentsOf: url) {
+                        Image(nsImage: art).resizable().interpolation(.high).scaledToFit()
+                    } else {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(accent)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 9))
+                    }
+                }
+                .frame(width: 34, height: 34)
+                .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("iNexoTools").font(.system(size: 15, weight: .semibold))
                     Text("Pantalla y reposo").font(.system(size: 11)).foregroundStyle(.secondary)
@@ -174,14 +203,24 @@ private struct ToolsPanel: View {
             HStack(spacing: 3) {
                 ForEach(Tab.allCases, id: \.self) { target in
                     Button { tab = target } label: {
-                        Text(target.rawValue).font(.system(size: 11, weight: .semibold))
-                            .frame(maxWidth: .infinity).frame(height: 27)
-                            .foregroundStyle(tab == target ? Color.primary : Color.secondary)
-                            .background(tab == target ? accent.opacity(0.16) : .clear,
-                                        in: RoundedRectangle(cornerRadius: 6))
-                            .contentShape(Rectangle())
+                        VStack(spacing: 3) {
+                            if canTheme {
+                                CanBadge(fill: target.canFill, tint: target.tint)
+                                    .frame(width: 15, height: 23)
+                                    .rotationEffect(.degrees(-13))
+                                    .accessibilityHidden(true)
+                            }
+                            Text(target.rawValue).font(.system(size: 11, weight: .semibold))
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity).frame(height: canTheme ? 46 : 27)
+                        .foregroundStyle(tab == target ? Color.primary : Color.secondary)
+                        .background(tab == target ? accent.opacity(0.16) : .clear,
+                                    in: RoundedRectangle(cornerRadius: 6))
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(target.rawValue)
                     .accessibilityAddTraits(tab == target ? .isSelected : [])
                 }
             }
@@ -292,5 +331,41 @@ private struct ToolsPanel: View {
             if inside { hoverID = id } else if hoverID == id { hoverID = nil }
         }
         .accessibilityIdentifier(id)
+    }
+}
+
+@available(macOS 13.0, *)
+private struct CanBadge: View {
+    let fill: Color
+    let tint: Color
+
+    var body: some View {
+        Canvas { context, size in
+            let w = size.width, h = size.height
+            let body = Path { p in
+                p.move(to: CGPoint(x: 0.27*w, y: 0.13*h))
+                p.addLine(to: CGPoint(x: 0.73*w, y: 0.13*h))
+                p.addQuadCurve(to: CGPoint(x: 0.87*w, y: 0.26*h), control: CGPoint(x: 0.86*w, y: 0.19*h))
+                p.addLine(to: CGPoint(x: 0.87*w, y: 0.81*h))
+                p.addQuadCurve(to: CGPoint(x: 0.70*w, y: 0.92*h), control: CGPoint(x: 0.87*w, y: 0.89*h))
+                p.addLine(to: CGPoint(x: 0.30*w, y: 0.92*h))
+                p.addQuadCurve(to: CGPoint(x: 0.13*w, y: 0.81*h), control: CGPoint(x: 0.13*w, y: 0.89*h))
+                p.addLine(to: CGPoint(x: 0.13*w, y: 0.26*h))
+                p.addQuadCurve(to: CGPoint(x: 0.27*w, y: 0.13*h), control: CGPoint(x: 0.14*w, y: 0.19*h))
+                p.closeSubpath()
+            }
+            context.fill(body, with: .linearGradient(.init(colors: [fill.opacity(0.70), fill, fill.opacity(0.93)]),
+                startPoint: CGPoint(x: 0.1*w, y: 0), endPoint: CGPoint(x: 0.9*w, y: 0)))
+            context.stroke(body, with: .color(tint.opacity(0.9)), lineWidth: 0.65)
+            let rim = Path(roundedRect: CGRect(x: 0.23*w, y: 0.08*h, width: 0.54*w, height: 0.09*h), cornerRadius: 0.7)
+            context.fill(rim, with: .color(Color(red: 0.75, green: 0.78, blue: 0.79)))
+            let detail = Path { p in
+                for offset in [0.0, 0.14, 0.28] {
+                    p.move(to: CGPoint(x: (0.32+offset)*w, y: 0.41*h))
+                    p.addLine(to: CGPoint(x: (0.27+offset)*w, y: 0.62*h))
+                }
+            }
+            context.stroke(detail, with: .color(tint), style: StrokeStyle(lineWidth: 0.9, lineCap: .round))
+        }
     }
 }

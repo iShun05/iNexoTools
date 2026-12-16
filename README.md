@@ -82,4 +82,6 @@ captura de Windows y Linux no cambian en esta versión.
 
 La compilación de macOS conserva los iconos del proyecto. Para usar otros
 iconos solamente en una compilación personal, pasa `INEXO_APP_ICON` (ICNS) e
-`INEXO_TRAY_ICON` (PNG de plantilla) a `scripts/bundle-macos.sh`.
+`INEXO_TRAY_ICON` (PNG de plantilla) a `scripts/bundle-macos.sh`. El selector
+`INEXO_PERSONAL_CAN_THEME=1` añade las latas dibujadas a las cuatro pestañas
+del panel sin cambiar los iconos de distribución.
