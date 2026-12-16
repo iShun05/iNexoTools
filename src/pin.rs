@@ -22,6 +22,11 @@ struct PinBridge {
     clipboard_check: unsafe extern "C" fn(),
     feedback: Option<unsafe extern "C" fn(c_int)>,
     toggle: Option<unsafe extern "C" fn()>,
+    scroll: Option<unsafe extern "C" fn()>,
+    window_record: Option<unsafe extern "C" fn()>,
+    history: Option<unsafe extern "C" fn()>,
+    scroll_busy: Option<unsafe extern "C" fn() -> c_int>,
+    record_busy: Option<unsafe extern "C" fn() -> c_int>,
 }
 
 #[cfg(target_os = "macos")]
@@ -75,7 +80,23 @@ fn bridge() -> Result<&'static PinBridge, &'static str> {
                     dlclose(handle);
                     return None;
                 }
+                let action = |name: &std::ffi::CStr| {
+                    let raw = dlsym(handle, name.as_ptr());
+                    (!raw.is_null())
+                        .then(|| std::mem::transmute::<*mut c_void, unsafe extern "C" fn()>(raw))
+                };
+                let flag = |name: &std::ffi::CStr| {
+                    let raw = dlsym(handle, name.as_ptr());
+                    (!raw.is_null()).then(|| {
+                        std::mem::transmute::<*mut c_void, unsafe extern "C" fn() -> c_int>(raw)
+                    })
+                };
                 Some(PinBridge {
+                    scroll: action(c"inexo_scroll_capture"),
+                    window_record: action(c"inexo_record_window"),
+                    history: action(c"inexo_history_open"),
+                    scroll_busy: flag(c"inexo_scroll_busy"),
+                    record_busy: flag(c"inexo_record_window_busy"),
                     choose: std::mem::transmute::<*mut c_void, unsafe extern "C" fn()>(choose),
                     clear: std::mem::transmute::<*mut c_void, unsafe extern "C" fn()>(clear),
                     note: std::mem::transmute::<*mut c_void, unsafe extern "C" fn()>(note),
@@ -164,6 +185,28 @@ pub fn toggle_menu() {
     }
 }
 
+pub fn native_tool(name: &str) -> Result<(), &'static str> {
+    let b = bridge()?;
+    let f = match name {
+        "scroll-capture" => b.scroll,
+        "record-window" => b.window_record,
+        "capture-history" => b.history,
+        _ => None,
+    }
+    .ok_or("La herramienta no está disponible en esta compilación.")?;
+    unsafe { f() };
+    Ok(())
+}
+
+pub fn native_capture_busy() -> bool {
+    bridge().ok().is_some_and(|b| {
+        [b.scroll_busy, b.record_busy]
+            .into_iter()
+            .flatten()
+            .any(|f| unsafe { f() } != 0)
+    })
+}
+
 static APP: OnceLock<tauri::AppHandle> = OnceLock::new();
 
 pub fn install_menu(app: &tauri::AppHandle, preview: bool) -> bool {
@@ -185,7 +228,10 @@ extern "C" fn menu_action(raw: *const c_char) {
         return;
     };
     if id == "quit" {
-        if !crate::BUSY.load(std::sync::atomic::Ordering::Acquire) && !crate::modes::video_busy() {
+        if !crate::BUSY.load(std::sync::atomic::Ordering::Acquire)
+            && !crate::modes::video_busy()
+            && !native_capture_busy()
+        {
             app.exit(0);
         }
     } else {

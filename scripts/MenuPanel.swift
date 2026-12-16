@@ -13,6 +13,7 @@ public func inexoInstallMenu(_ action: @escaping @convention(c) (UnsafePointer<C
     DispatchQueue.main.async {
         _ = AwakeController.shared
         AwakeCommands.shared.install()
+        inexoHistoryInitialize()
         if CommandLine.arguments.contains("--verify-awake") { awakeSmokeTest() }
         let controller = TrayPanel(action: action, state: state, preview: preview != 0)
         TrayPanel.shared = controller
@@ -250,23 +251,36 @@ private struct ToolsPanel: View {
     }
 
     private var capture: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            section("CAPTURAR")
-            LazyVGrid(columns: grid, spacing: 8) {
-                tile("Área", "viewfinder", "save-area")
-                tile("Ventana", "macwindow", "save-window")
-                tile("Pantalla", "display", "save-full")
-                tile("En 5 segundos", "timer", "save-delay")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 9) {
+                section("CAPTURAR")
+                LazyVGrid(columns: grid, spacing: 8) {
+                    tile("Área", "viewfinder", "save-area")
+                    tile("Ventana", "macwindow", "save-window")
+                    tile("Pantalla", "display", "save-full")
+                    tile("En 5 segundos", "timer", "save-delay")
+                }
+                tile("Captura con desplazamiento", "scroll", "scroll-capture")
+                section("TEXTO Y PRIVACIDAD")
+                LazyVGrid(columns: grid, spacing: 8) {
+                    tile("Extraer texto", "text.viewfinder", "ocr-copy")
+                    tile("Capturar y censurar", "rectangle.dashed", "redact-area")
+                    tile("Tabla a CSV", "tablecells", "csv-area")
+                    tile("Leer QR", "qrcode.viewfinder", "qr-area")
+                }
+                section("GRABAR")
+                tile("Solo una ventana…", "macwindow", "record-window")
+                LazyVGrid(columns: grid, spacing: 8) {
+                    tile("Grabar área", "record.circle", "record")
+                    tile("Grabar pantalla", "record.circle.fill", "record-full")
+                }
+                section("VENTANAS FLOTANTES")
+                LazyVGrid(columns: grid, spacing: 8) {
+                    tile("Nota flotante", "note.text", "note")
+                    tile("Vista en directo", "pip", "pin-window")
+                }
             }
-            section("HERRAMIENTAS")
-            LazyVGrid(columns: grid, spacing: 8) {
-                tile("Extraer texto", "text.viewfinder", "ocr-copy")
-                tile("Capturar y censurar", "rectangle.dashed", "redact-area")
-                tile("Grabar área", "record.circle", "record")
-                tile("Grabar pantalla", "record.circle.fill", "record-full")
-                tile("Nota flotante", "note.text", "note")
-                tile("Vista en directo", "pip", "pin-window")
-            }
+            .padding(.trailing, 2)
         }
     }
 
@@ -278,6 +292,8 @@ private struct ToolsPanel: View {
                     .font(.system(size: 12)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true).padding(.bottom, 4)
             }
+            tile("Historial de capturas", "clock.arrow.circlepath", "capture-history")
+            tile("Abrir editor", "pencil.and.outline", "local-editor")
             tile("Copiar al portapapeles", "doc.on.doc", "copy-last", active: flags & 1 != 0)
             tile("Guardar PNG en Descargas", "arrow.down.to.line", "save-last", active: flags & 1 != 0)
             tile("Repetir último modo", "arrow.clockwise", "repeat", active: flags & 1 != 0)

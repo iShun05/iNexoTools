@@ -35,6 +35,9 @@ pub fn menu(app: &App) -> tauri::Result<Menu<tauri::Wry>> {
     let window = item("save-window", "Capturar ventana…")?;
     let full = item("save-full", "Pantalla principal")?;
     let delay = item("save-delay", "Pantalla principal en 5 s")?;
+    let scroll = item("scroll-capture", "Captura con desplazamiento…")?;
+    let history = item("capture-history", "Historial de capturas…")?;
+    let local_editor = item("local-editor", "Abrir editor de capturas…")?;
     let repeat = item("repeat", "Repetir último modo")?;
     let copy = item("copy-last", "Copiar última captura")?;
     let save = item("save-last", "Guardar última en Descargas")?;
@@ -46,14 +49,33 @@ pub fn menu(app: &App) -> tauri::Result<Menu<tauri::Wry>> {
         "Más capturas",
         true,
         &[
-            &window, &full, &delay, &divider, &repeat, &copy, &save, &last, &reveal,
+            &window,
+            &full,
+            &delay,
+            &scroll,
+            &divider,
+            &repeat,
+            &copy,
+            &save,
+            &last,
+            &reveal,
+            &history,
+            &local_editor,
         ],
     )?;
     let ocr = item("ocr-copy", "Copiar texto de un área…")?;
     let redact = item("redact-area", "Capturar y censurar…")?;
+    let csv = item("csv-area", "Tabla a CSV…")?;
+    let qr = item("qr-area", "Leer QR…")?;
     let area_video = item("record", "Seleccionar área…")?;
     let full_video = item("record-full", "Pantalla principal…")?;
-    let video = Submenu::with_items(app, "Grabación", true, &[&area_video, &full_video])?;
+    let window_video = item("record-window", "Solo una ventana…")?;
+    let video = Submenu::with_items(
+        app,
+        "Grabación",
+        true,
+        &[&area_video, &full_video, &window_video],
+    )?;
     let note = item("note", "Nota flotante")?;
     let pin = item("pin-window", "Vista en directo de ventana…")?;
     let clear = item("pin-clear", "Cerrar vista en directo")?;
@@ -88,6 +110,8 @@ pub fn menu(app: &App) -> tauri::Result<Menu<tauri::Wry>> {
             &tools_sep,
             &ocr,
             &redact,
+            &csv,
+            &qr,
             &floating,
             &settings_sep,
             &settings,
@@ -143,8 +167,18 @@ pub fn dispatch(app: &AppHandle, id: &str) {
         alert(app, message);
         return;
     }
-    if id == "redact-area" {
-        if let Err(e) = redaction(app) {
+    if matches!(id, "scroll-capture" | "record-window" | "capture-history") {
+        if id != "capture-history"
+            && (BUSY.load(Ordering::Acquire) || modes::video_busy() || pin::native_capture_busy())
+        {
+            alert(app, "Termina primero la otra captura o grabación.");
+        } else if let Err(e) = pin::native_tool(id) {
+            alert(app, e);
+        }
+        return;
+    }
+    if matches!(id, "redact-area" | "csv-area" | "qr-area" | "local-editor") {
+        if let Err(e) = open_capture_editor(app, id) {
             alert(app, &e);
         }
         return;
@@ -174,15 +208,20 @@ pub fn dispatch(app: &AppHandle, id: &str) {
     });
 }
 
-fn redaction(app: &AppHandle) -> Result<(), String> {
-    if !pin::allowed()? {
+fn open_capture_editor(app: &AppHandle, action: &str) -> Result<(), String> {
+    if BUSY.load(Ordering::Acquire) || modes::video_busy() || pin::native_capture_busy() {
+        return Err("Termina primero la otra captura o grabación.".into());
+    }
+    if action != "local-editor" && !pin::allowed()? {
         pin::prefs()?;
         return Err("Activa iNexoTools en Grabación de pantalla antes de capturar.".into());
     }
     if let Some(w) = app.get_webview_window("main") {
-        return w
-            .emit("tray-action", "redact-area")
-            .map_err(|e| e.to_string());
+        if action == "local-editor" {
+            show(&w);
+            return Ok(());
+        }
+        return w.emit("tray-action", action).map_err(|e| e.to_string());
     }
     let config = app
         .config()
@@ -191,11 +230,20 @@ fn redaction(app: &AppHandle) -> Result<(), String> {
         .iter()
         .find(|w| w.label == "main")
         .ok_or("Falta configuración de edición")?;
-    tauri::WebviewWindowBuilder::from_config(app, config)
+    let script = match action {
+        "csv-area" => "window.__INEXO_START = 'csv-area';",
+        "qr-area" => "window.__INEXO_START = 'qr-area';",
+        "local-editor" => "",
+        _ => "window.__INEXO_START = 'redact-area';",
+    };
+    let editor = tauri::WebviewWindowBuilder::from_config(app, config)
         .map_err(|e| e.to_string())?
-        .initialization_script("window.__INEXO_START = 'redact-area';")
+        .initialization_script(script)
         .build()
         .map_err(|e| e.to_string())?;
+    if action == "local-editor" {
+        show(&editor);
+    }
     Ok(())
 }
 
@@ -298,7 +346,7 @@ async fn task(app: &AppHandle, id: &str) -> Result<(), String> {
         pin::prefs()?;
         return Err("Falta permiso de grabación de pantalla. Activa iNexoTools en Ajustes y vuelve a abrirlo si macOS te lo pide.".into());
     }
-    if BUSY.swap(true, Ordering::AcqRel) {
+    if pin::native_capture_busy() || BUSY.swap(true, Ordering::AcqRel) {
         return Err("Ya hay una captura o grabación abierta.".into());
     }
     let _work = Work;

@@ -249,6 +249,10 @@ impl Drop for VideoGuard {
 
 #[tauri::command]
 pub async fn record(window: tauri::WebviewWindow, whole: bool) -> Result<String, String> {
+    #[cfg(target_os = "macos")]
+    if crate::pin::native_capture_busy() || crate::BUSY.load(Ordering::Acquire) {
+        return Err("Termina primero la otra captura de iNexoTools.".into());
+    }
     if VIDEO_ACTIVE.swap(true, Ordering::AcqRel) {
         return Err("Ya hay una grabación abierta.".into());
     }

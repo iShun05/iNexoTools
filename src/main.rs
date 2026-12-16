@@ -3,6 +3,7 @@
     windows_subsystem = "windows"
 )]
 
+mod advanced_ocr;
 #[cfg(target_os = "linux")]
 mod linux_portal;
 #[cfg(target_os = "macos")]
@@ -10,6 +11,7 @@ mod mac_menu;
 mod modes;
 #[cfg(target_os = "macos")]
 mod pin;
+mod sensitive;
 mod shortcuts;
 use modes::Mode;
 use tauri::Emitter;
@@ -194,6 +196,10 @@ fn capture_folder() -> Result<PathBuf, String> {
 async fn capture(window: tauri::WebviewWindow, mode: String) -> Result<Response, String> {
     let mode = Mode::from(&mode)?;
     #[cfg(target_os = "macos")]
+    if pin::native_capture_busy() {
+        return Err("Termina primero la otra captura de iNexoTools.".into());
+    }
+    #[cfg(target_os = "macos")]
     if !pin::allowed()? {
         return Err("Falta permiso de grabación de pantalla. Ábrelo desde iNexoTools → Preferencias → Permiso de captura.".into());
     }
@@ -345,6 +351,8 @@ fn main() {
             modes::native_capture,
             modes::record,
             modes::recognize,
+            advanced_ocr::advanced_ocr,
+            sensitive::detect_sensitive,
             modes::paste_image,
             modes::copy_text
         ])

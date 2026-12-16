@@ -29,6 +29,14 @@ func inexoPublishPNG(_ data: Data, to board: NSPasteboard) -> Bool {
 
 @_cdecl("inexo_copy_png")
 public func inexoCopyPNG(_ bytes: UnsafePointer<UInt8>?, _ count: Int) -> Int32 {
+    writePNG(bytes, count, track: true)
+}
+
+func inexoCopyPNGUntracked(_ bytes: UnsafePointer<UInt8>?, _ count: Int) -> Int32 {
+    writePNG(bytes, count, track: false)
+}
+
+private func writePNG(_ bytes: UnsafePointer<UInt8>?, _ count: Int, track: Bool) -> Int32 {
     guard let bytes, count >= 24, count <= 64 * 1024 * 1024 else { return 0 }
     let data = Data(bytes: bytes, count: count)
     let write = {
@@ -40,7 +48,9 @@ public func inexoCopyPNG(_ bytes: UnsafePointer<UInt8>?, _ count: Int) -> Int32 
         else { clipboardLog.error("General pasteboard write not verified") }
         return ok
     }
-    return (Thread.isMainThread ? write() : DispatchQueue.main.sync(execute: write)) ? 1 : 0
+    let copied = Thread.isMainThread ? write() : DispatchQueue.main.sync(execute: write)
+    if copied && track { inexoHistoryRecord(bytes, count) }
+    return copied ? 1 : 0
 }
 
 @_cdecl("inexo_clipboard_check")

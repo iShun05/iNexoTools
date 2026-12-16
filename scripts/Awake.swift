@@ -67,6 +67,27 @@ private enum AwakeRule: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+enum AwakeProfile: String, CaseIterable, Identifiable {
+    case downloads = "Descargas", server = "Servidor", game = "Juego"
+    var id: String { rawValue }
+    var keepsDisplay: Bool { self == .game }
+    var requiresAC: Bool { self == .server }
+    var batteryFloor: Int { self == .game ? 30 : 20 }
+    var maxHours: Double { self == .server ? 8 : 2 }
+    var summary: String {
+        switch self {
+        case .downloads: return "Hasta que terminen las descargas detectadas (máx. 2 h). Pantalla libre, se detiene al 20 % de batería."
+        case .server: return "Hasta 8 h, solo con cargador y dejando que la pantalla se apague."
+        case .game: return "Hasta 2 h con pantalla encendida. Se detiene al 30 % de batería."
+        }
+    }
+
+    func acceptsPower(external: Bool, percent: Int?, globalAC: Bool, globalFloor: Int) -> Bool {
+        if external { return true }
+        return !requiresAC && !globalAC && (percent.map { $0 > max(batteryFloor, globalFloor) } ?? true)
+    }
+}
+
 @available(macOS 13.0, *)
 @MainActor final class AwakeController: ObservableObject {
     static let shared = AwakeController()
@@ -75,6 +96,8 @@ private enum AwakeRule: String, CaseIterable, Identifiable {
         var appID: String?
         var title: String
         var automatic = false
+        var profile: AwakeProfile? = nil
+        var downloadGrace: Date? = nil
     }
     @Published private var session: Session?
     @Published private(set) var message = ""
@@ -134,6 +157,16 @@ private enum AwakeRule: String, CaseIterable, Identifiable {
     var active: Bool { session != nil }
     var title: String { session?.title ?? "Reposo normal" }
     var deadline: Date? { session?.deadline }
+    var selectedProfile: AwakeProfile? { session?.profile }
+    var displayIsKept: Bool { session?.profile?.keepsDisplay ?? display }
+
+    func start(profile: AwakeProfile) {
+        let now = Date()
+        begin(.init(deadline: now.addingTimeInterval(profile.maxHours * 3600), appID: nil,
+                    title: profile.rawValue, profile: profile,
+                    downloadGrace: profile == .downloads ? now.addingTimeInterval(60) : nil))
+    }
+
 
     @discardableResult func start(minutes: Int) -> Bool {
         guard (0...10080).contains(minutes) else { return false }
@@ -164,8 +197,8 @@ private enum AwakeRule: String, CaseIterable, Identifiable {
     }
 
     @discardableResult private func begin(_ requested: Session) -> Bool {
-        guard powerPermits else { message = "El límite de batería o cargador impide iniciar la sesión."; return false }
-        guard assertions.apply(display: display) else {
+        guard permitsPower(for: requested.profile) else { message = "El límite de batería o cargador impide iniciar la sesión."; return false }
+        guard assertions.apply(display: requested.profile?.keepsDisplay ?? display) else {
             if !lastRunError { message = "macOS no pudo activar la protección contra reposo." }
             lastRunError = true
             return false
@@ -177,8 +210,14 @@ private enum AwakeRule: String, CaseIterable, Identifiable {
         return true
     }
 
-    private var powerPermits: Bool {
+    private var powerPermits: Bool { permitsPower(for: nil) }
+
+    private func permitsPower(for profile: AwakeProfile?) -> Bool {
         let power = machinePower()
+        if let profile {
+            return profile.acceptsPower(external: power.external, percent: power.percent,
+                                        globalAC: onlyOnPower, globalFloor: floor)
+        }
         if power.external { return true }
         if onlyOnPower { return false }
         return !(power.percent.map { floor > 0 && $0 <= floor } ?? false)
@@ -278,7 +317,11 @@ private enum AwakeRule: String, CaseIterable, Identifiable {
             let percent = 100 * Double(current.busy - previous.busy) / Double(delta)
             cpuMatch = percent >= Double(Int(ruleTarget) ?? 30)
             return cpuMatch
-        case .download:
+        case .download: return Self.hasActiveDownloads()
+        }
+    }
+
+    private static func hasActiveDownloads() -> Bool {
             guard let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first else { return false }
             return (try? FileManager.default.contentsOfDirectory(at: downloads,
                 includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles]))?
@@ -288,7 +331,6 @@ private enum AwakeRule: String, CaseIterable, Identifiable {
                     else { return false }
                     return Date().timeIntervalSince(date) < 180
                 } == true
-        }
     }
 
     private func persist() {
@@ -310,14 +352,22 @@ private enum AwakeRule: String, CaseIterable, Identifiable {
         let matches = matchesAutomation()
         if !matches { suppressed = false }
         if let current = session {
-            if !powerPermits { stop("Sesión terminada para proteger la batería.", pauseRules: false, sound: true); return }
+            if !permitsPower(for: current.profile) {
+                let reason = current.profile == .server || onlyOnPower
+                    ? "Sesión terminada: se ha desconectado el cargador."
+                    : "Sesión terminada para proteger la batería."
+                stop(reason, pauseRules: current.profile != nil, sound: true)
+                return
+            }
             if current.deadline.map({ $0 <= Date() }) == true {
-                stop("Ha terminado el temporizador.", pauseRules: false, sound: true)
+                stop("Ha terminado el temporizador.", pauseRules: current.profile != nil, sound: true)
+            } else if let grace = current.downloadGrace, Date() >= grace, !Self.hasActiveDownloads() {
+                stop("Ya no se detectan descargas activas.", pauseRules: true, sound: true)
             } else if let id = current.appID, !applicationRunning(id) {
                 stop("Se ha cerrado la aplicación.", pauseRules: false, sound: true)
             } else if current.automatic && (!matches || suppressed) {
                 stop("Ya no se cumple la regla.", pauseRules: false, sound: true)
-            } else if !assertions.apply(display: display) {
+            } else if !assertions.apply(display: current.profile?.keepsDisplay ?? display) {
                 stop("macOS no pudo actualizar la protección contra reposo.", pauseRules: true)
             }
         }
@@ -367,7 +417,7 @@ private enum AwakeRule: String, CaseIterable, Identifiable {
                     Image(systemName: model.active ? "bolt.circle.fill" : "moon.zzz")
                         .foregroundStyle(model.active ? Color.orange : Color.secondary).font(.system(size: 17))
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(model.active ? "Mac despierto" : "Reposo normal").font(.system(size: 12, weight: .semibold))
+                        Text(model.selectedProfile.map { "Mac despierto · \($0.rawValue)" } ?? (model.active ? "Mac despierto" : "Reposo normal")).font(.system(size: 12, weight: .semibold))
                         if model.active {
                             if let date = model.deadline {
                                 Text(date, style: .timer).monospacedDigit().foregroundStyle(.secondary)
@@ -382,6 +432,17 @@ private enum AwakeRule: String, CaseIterable, Identifiable {
                 .padding(9).background(.primary.opacity(0.052), in: RoundedRectangle(cornerRadius: 8))
                 if !model.message.isEmpty {
                     Text(model.message).font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+                HStack(spacing: 5) {
+                    ForEach(AwakeProfile.allCases) { profile in
+                        Button(profile.rawValue) { model.start(profile: profile) }
+                            .help(profile.summary)
+                            .accessibilityHint(profile.summary)
+                            .accessibilityAddTraits(model.selectedProfile == profile ? .isSelected : [])
+                    }
+                }.buttonStyle(.bordered)
+                if let profile = model.selectedProfile {
+                    Text(profile.summary).foregroundStyle(.secondary)
                 }
                 HStack(spacing: 5) {
                     Button("15 min") { model.start(minutes: 15) }.accessibilityIdentifier("awake-15")
@@ -406,7 +467,9 @@ private enum AwakeRule: String, CaseIterable, Identifiable {
                     }
                 }
                 Divider()
-                Toggle("Mantener también la pantalla encendida", isOn: $model.display).toggleStyle(.switch)
+                Toggle("Mantener también la pantalla encendida", isOn: Binding(
+                    get: { model.displayIsKept }, set: { model.display = $0 }))
+                    .toggleStyle(.switch).disabled(model.selectedProfile != nil)
                 DisclosureGroup("Reglas y batería", isExpanded: $advanced) {
                     VStack(alignment: .leading, spacing: 8) {
                         Toggle("Solo con el cargador conectado", isOn: $model.onlyOnPower)

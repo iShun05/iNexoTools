@@ -85,3 +85,28 @@ iconos solamente en una compilación personal, pasa `INEXO_APP_ICON` (ICNS) e
 `INEXO_TRAY_ICON` (PNG de plantilla) a `scripts/bundle-macos.sh`. El selector
 `INEXO_PERSONAL_CAN_THEME=1` añade las latas dibujadas a las cuatro pestañas
 del panel sin cambiar los iconos de distribución.
+
+### Capturas y grabación: herramientas locales en macOS
+
+- **Captura con desplazamiento**: elige una ventana visible (macOS 14+),
+  baja manualmente conservando al menos media pantalla de solapamiento y
+  añade cada tramo. Puedes deshacer y copiar la imagen unida.
+- **Capturar y censurar**: propone correos, teléfonos y matrículas españolas.
+  Revisa las sugerencias y aplica únicamente las que marques. Sustituye los
+  píxeles por un bloque opaco para que el PNG no conserve el dato tapado.
+  Comprueba el resto de la imagen antes de compartirla.
+- **Tabla a CSV** estima filas y columnas a partir de la imagen; revisa el
+  resultado. **Leer QR** muestra el contenido sin abrirlo ni visitar enlaces.
+- **Reposo** incluye los perfiles Descargas, Servidor y Juego. No cambian los
+  ajustes globales de energía.
+- **Reciente → Historial de capturas**: desactivado inicialmente. Si lo
+  activas, conserva copias locales de imágenes copiadas con iNexoTools hasta
+  siete días, 50 capturas o 96 MiB. Puedes borrar una o todas en cualquier
+  momento. No toca archivos originales ni conserva vídeos.
+- **Grabar → Solo una ventana** (macOS 15+): selecciona explícitamente una
+  ventana. El micrófono está apagado inicialmente y el audio del sistema no
+  se incluye. **Detener y guardar** crea un MP4 sin sobrescritura en Descargas;
+  **Descartar** elimina la grabación. El sistema gestiona sus permisos.
+
+Estas herramientas nuevas se distribuyen en la compilación nativa del Mac; no
+implican compatibilidad equivalente en Windows o Linux.
