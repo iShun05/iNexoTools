@@ -110,3 +110,18 @@ del panel sin cambiar los iconos de distribución.
 
 Estas herramientas nuevas se distribuyen en la compilación nativa del Mac; no
 implican compatibilidad equivalente en Windows o Linux.
+
+### Procesos en el menú del Mac
+
+En **Procesos** puedes consultar la CPU global y por proceso, la RAM aproximada
+del Mac y la memoria residente por proceso, el intercambio, el espacio libre
+del volumen y el estado térmico de macOS. El porcentaje de un proceso puede
+superar 100 % al utilizar varios núcleos. El muestreo se activa solo mientras se
+ve esa pestaña; puedes pausarlo. Busca por nombre o PID y ordena por CPU, RAM,
+nombre o PID. **Todos** permite consultar también los procesos de otros
+usuarios y del sistema, en solo lectura.
+
+**Finalizar** pide a una aplicación que se cierre o envía SIGTERM a un
+proceso, según el caso. **Forzar** envía SIGKILL después de confirmar. No usa
+privilegios de administrador; verifica la identidad, el momento de inicio y
+el usuario del proceso, y protege procesos del sistema y la propia app.

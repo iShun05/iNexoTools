@@ -87,7 +87,8 @@ public func inexoMenuToggle() {
                   frame.minY >= visible.maxY - 50, frame.minY <= screen.frame.maxY else { return nil }
             return frame
         }
-        let size = NSSize(width: 348, height: 418)
+        let size = NSSize(width: min(440, visible.width - 14),
+                          height: min(564, visible.height - 18))
         let x = min(max((anchor?.midX ?? (visible.maxX - size.width / 2)) - size.width / 2,
                         visible.minX + 6), visible.maxX - size.width - 6)
         let top = min(anchor?.minY ?? visible.maxY, visible.maxY)
@@ -114,7 +115,7 @@ public func inexoMenuToggle() {
         background.wantsLayer = true
         background.layer?.cornerRadius = 14
         background.layer?.masksToBounds = true
-        let content = NSHostingView(rootView: ToolsPanel(flags: state(), canTheme: Bundle.main.url(forResource: "PersonalCanTheme", withExtension: "flag") != nil) { [weak self] id in
+        let content = NSHostingView(rootView: ToolsPanel(flags: state(), size: size, canTheme: Bundle.main.url(forResource: "PersonalCanTheme", withExtension: "flag") != nil) { [weak self] id in
             guard let self else { return }
             self.window?.close()
             id.withCString { self.action($0) }
@@ -138,6 +139,7 @@ private struct ToolsPanel: View {
         case capture = "Captura"
         case recent = "Reciente"
         case awake = "Reposo"
+        case processes = "Procesos"
         case settings = "Ajustes"
 
         var tint: Color {
@@ -145,6 +147,7 @@ private struct ToolsPanel: View {
             case .capture: return Color(red: 0.62, green: 0.67, blue: 0.70)
             case .recent: return Color(red: 0.40, green: 0.72, blue: 0.23)
             case .awake: return Color(red: 0.90, green: 0.48, blue: 0.17)
+            case .processes: return Color(red: 0.65, green: 0.47, blue: 0.79)
             case .settings: return Color(red: 0.22, green: 0.63, blue: 0.78)
             }
         }
@@ -154,12 +157,14 @@ private struct ToolsPanel: View {
             case .capture: return Color(red: 0.89, green: 0.91, blue: 0.92)
             case .recent: return Color(red: 0.13, green: 0.15, blue: 0.13)
             case .awake: return Color(red: 0.97, green: 0.62, blue: 0.27)
+            case .processes: return Color(red: 0.72, green: 0.55, blue: 0.86)
             case .settings: return Color(red: 0.29, green: 0.72, blue: 0.83)
             }
         }
     }
 
     let flags: Int32
+    let size: NSSize
     let canTheme: Bool
     let invoke: (String) -> Void
     @State private var tab: Tab = .capture
@@ -190,7 +195,7 @@ private struct ToolsPanel: View {
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("iNexoTools").font(.system(size: 15, weight: .semibold))
-                    Text("Pantalla y reposo").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text("Pantalla, reposo y procesos").font(.system(size: 11)).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button { tab = .settings } label: {
@@ -226,28 +231,33 @@ private struct ToolsPanel: View {
                 }
             }
             .padding(3)
+            .layoutPriority(1)
             .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 8))
-            switch tab {
-            case .capture: capture
-            case .recent: recent
-            case .awake: AwakePane(model: AwakeController.shared)
-            case .settings: settings
+            Group {
+                switch tab {
+                case .capture: capture
+                case .recent: ScrollView { recent }
+                case .awake: AwakePane(model: AwakeController.shared)
+                case .processes: ProcessesPane()
+                case .settings: ScrollView { settings }
+                }
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .layoutPriority(0)
             Divider()
             HStack(spacing: 6) {
                 Image(systemName: "doc.on.clipboard").accessibilityHidden(true)
-                Text("Destino: portapapeles")
+                Text(tab == .processes ? "Métricas locales" : "Destino: portapapeles")
                 Spacer()
                 Button("Descargas") { invoke("downloads") }
                     .buttonStyle(.plain)
                     .foregroundStyle(Color.primary)
                     .accessibilityLabel("Abrir Descargas")
             }
-            .font(.system(size: 11)).foregroundStyle(.secondary)
+            .font(.system(size: 11)).foregroundStyle(.secondary).layoutPriority(1)
         }
         .padding(14)
-        .frame(width: 348, height: 418)
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 
     private var capture: some View {
