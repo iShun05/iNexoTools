@@ -20,6 +20,8 @@ struct PinBridge {
     menu: Option<InstallMenu>,
     png: unsafe extern "C" fn(*const u8, usize) -> c_int,
     clipboard_check: unsafe extern "C" fn(),
+    feedback: Option<unsafe extern "C" fn(c_int)>,
+    toggle: Option<unsafe extern "C" fn()>,
 }
 
 #[cfg(target_os = "macos")]
@@ -54,6 +56,8 @@ fn bridge() -> Result<&'static PinBridge, &'static str> {
                 let menu = dlsym(handle, c"inexo_install_menu".as_ptr());
                 let png = dlsym(handle, c"inexo_copy_png".as_ptr());
                 let clipboard_check = dlsym(handle, c"inexo_clipboard_check".as_ptr());
+                let feedback = dlsym(handle, c"inexo_feedback".as_ptr());
+                let toggle = dlsym(handle, c"inexo_menu_toggle".as_ptr());
                 if [
                     choose,
                     clear,
@@ -78,6 +82,12 @@ fn bridge() -> Result<&'static PinBridge, &'static str> {
                     prefs: std::mem::transmute::<*mut c_void, unsafe extern "C" fn()>(prefs),
                     menu: (!menu.is_null())
                         .then(|| std::mem::transmute::<*mut c_void, InstallMenu>(menu)),
+                    feedback: (!feedback.is_null()).then(|| {
+                        std::mem::transmute::<*mut c_void, unsafe extern "C" fn(c_int)>(feedback)
+                    }),
+                    toggle: (!toggle.is_null()).then(|| {
+                        std::mem::transmute::<*mut c_void, unsafe extern "C" fn()>(toggle)
+                    }),
                     png: std::mem::transmute::<
                         *mut c_void,
                         unsafe extern "C" fn(*const u8, usize) -> c_int,
@@ -139,6 +149,19 @@ pub fn verify_capture() -> Result<(), &'static str> {
         (bridge()?.check)();
     }
     Ok(())
+}
+
+/// Sonido y animación: 0 al empezar a seleccionar, 1 al terminar la captura.
+pub fn feedback(kind: c_int) {
+    if let Some(f) = bridge().ok().and_then(|b| b.feedback) {
+        unsafe { f(kind) }
+    }
+}
+
+pub fn toggle_menu() {
+    if let Some(f) = bridge().ok().and_then(|b| b.toggle) {
+        unsafe { f() }
+    }
 }
 
 static APP: OnceLock<tauri::AppHandle> = OnceLock::new();

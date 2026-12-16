@@ -20,6 +20,12 @@ public func inexoInstallMenu(_ action: @escaping @convention(c) (UnsafePointer<C
     return 1
 }
 
+@_cdecl("inexo_menu_toggle")
+public func inexoMenuToggle() {
+    guard #available(macOS 13.0, *) else { return }
+    DispatchQueue.main.async { TrayPanel.shared?.toggle() }
+}
+
 @available(macOS 13.0, *)
 @MainActor private final class ToolsWindow: NSPanel {
     override var canBecomeKey: Bool { true }
@@ -243,12 +249,14 @@ private struct ToolsPanel: View {
                  "power", "login")
             tile("Permiso de grabación de pantalla", "lock.shield", "permissions")
             tile("Diagnóstico", "waveform.path.ecg", "diagnostics")
-            section("ATAJO DE CAPTURA")
+            section("ATAJOS DE CAPTURA")
             LazyVGrid(columns: grid, spacing: 7) {
                 tile("⌘ ⌥ ⇧ 4", "keyboard", "shortcut-1")
                 tile("⌃ ⌥ ⇧ 4", "keyboard", "shortcut-2")
+                tile("⌘ ⇧ 3 · 4 · 5", "command", "shortcut-3")
+                    .help("Sustituye a las capturas de macOS: 3 pantalla, 4 área, 5 panel")
+                tile("Desactivar atajo", "keyboard.chevron.compact.down", "shortcut-0")
             }
-            tile("Desactivar atajo", "keyboard.chevron.compact.down", "shortcut-0")
             tile("Salir de iNexoTools", "rectangle.portrait.and.arrow.right", "quit")
         }
     }

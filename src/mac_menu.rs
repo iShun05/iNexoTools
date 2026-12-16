@@ -302,6 +302,9 @@ async fn task(app: &AppHandle, id: &str) -> Result<(), String> {
         return Err("Ya hay una captura o grabación abierta.".into());
     }
     let _work = Work;
+    if matches!(id, "save-area" | "save-window" | "ocr-copy" | "record") {
+        pin::feedback(0);
+    }
     if matches!(id, "record" | "record-full") {
         return modes::mac_record(app.clone(), id == "record-full").await;
     }
@@ -311,6 +314,7 @@ async fn task(app: &AppHandle, id: &str) -> Result<(), String> {
     })
     .await
     .map_err(|e| e.to_string())??;
+    pin::feedback(1);
     if id == "ocr-copy" {
         let value = modes::recognize(bytes).await?;
         modes::copy_text(value, app.state())?;
