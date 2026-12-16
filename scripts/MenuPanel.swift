@@ -11,6 +11,9 @@ public func inexoInstallMenu(_ action: @escaping @convention(c) (UnsafePointer<C
                             _ preview: Int32) -> Int32 {
     guard #available(macOS 13.0, *) else { return 0 }
     DispatchQueue.main.async {
+        _ = AwakeController.shared
+        AwakeCommands.shared.install()
+        if CommandLine.arguments.contains("--verify-awake") { awakeSmokeTest() }
         let controller = TrayPanel(action: action, state: state, preview: preview != 0)
         TrayPanel.shared = controller
         if preview != 0 {
@@ -133,6 +136,7 @@ private struct ToolsPanel: View {
     enum Tab: String, CaseIterable {
         case capture = "Captura"
         case recent = "Reciente"
+        case awake = "Reposo"
         case settings = "Ajustes"
     }
 
@@ -156,7 +160,7 @@ private struct ToolsPanel: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("iNexoTools").font(.system(size: 15, weight: .semibold))
-                    Text("Utilidades de pantalla").font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text("Pantalla y reposo").font(.system(size: 11)).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button { tab = .settings } label: {
@@ -186,6 +190,7 @@ private struct ToolsPanel: View {
             switch tab {
             case .capture: capture
             case .recent: recent
+            case .awake: AwakePane(model: AwakeController.shared)
             case .settings: settings
             }
             Spacer(minLength: 0)

@@ -45,3 +45,41 @@ En macOS, usa el paquete generado por `scripts/bundle-macos.sh /ruta/nueva/iNexo
 En macOS, al empezar a seleccionar un área, una ventana, texto o una grabación suena un «tink» y aparece un anillo bajo el cursor; al terminar la captura suena el obturador del sistema y la pantalla destella. Con **Reducir movimiento** activado, la animación se atenúa. Windows y Linux usan los avisos de su propio capturador. **Activar inicio automático** usa los Ítems de inicio de macOS. **Diagnóstico** distingue la autorización de captura del acceso a Descargas.
 
 **Reciente → Repetir último modo** vuelve a abrir el tipo de captura anterior en macOS; en el modo área vuelves a seleccionar el rectángulo. **Abrir último PNG guardado** abre la última copia que hayas guardado desde el panel. **Capturar y censurar…** abre el editor solo para esa acción. Censurar sustituye los píxeles por un bloque opaco y descarta el historial de edición del documento; no modifica un original que ya exista.
+
+### Reposo en macOS
+
+En el menú superior de iNexoTools, abre **Reposo**. Puedes mantener el Mac
+despierto 15 minutos, 1 hora, 2 horas, hasta una fecha y hora, indefinidamente o
+mientras se ejecuta una app. Decide por separado si la pantalla puede apagarse.
+El límite de batería inicial es 20 %; puedes ajustarlo o exigir alimentación
+externa. Las sesiones manuales no se restauran al volver a abrir iNexoTools.
+
+**Reglas y batería** permite elegir una regla: cargador, monitor externo, app,
+disco montado, horario diario, descargas recientes, inactividad, CPU,
+dispositivo USB, salida de audio, IP o DNS de la máquina. La regla de descargas
+comprueba archivos parciales de los navegadores en Descargas y no detecta
+transferencias en otras carpetas. El atajo opcional ⌘⌥⇧K alterna una hora de
+actividad y reposo normal.
+
+**Mantener disco externo activo** lee un byte cada minuto de un archivo que
+elijas de un volumen externo local. No modifica archivos ni garantiza que la
+carcasa del disco respete esta señal. No arranca al iniciar sesión.
+
+AppleScript (macOS puede pedir permiso de automatización al emisor):
+
+```applescript
+tell application "iNexoTools"
+    start awake 30
+    awake is active
+    stop awake
+end tell
+```
+
+Las sesiones usan las APIs de reposo de usuario de macOS. iNexoTools no cambia
+ajustes de energía del sistema ni anula el reposo al cerrar la tapa sin
+monitor externo. No instala servicios privilegiados. La barra, el editor y la
+captura de Windows y Linux no cambian en esta versión.
+
+La compilación de macOS conserva los iconos del proyecto. Para usar otros
+iconos solamente en una compilación personal, pasa `INEXO_APP_ICON` (ICNS) e
+`INEXO_TRAY_ICON` (PNG de plantilla) a `scripts/bundle-macos.sh`.

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE dictionary SYSTEM "file://localhost/System/Library/DTDs/sdef.dtd">
+<dictionary title="iNexoTools">
+  <suite name="Reposo" code="INAW" description="Control de reposo de iNexoTools">
+    <command name="start awake" code="INAWstrt" description="Inicia una sesión. 0 minutos significa indefinida.">
+      <direct-parameter type="integer" optional="yes" description="Duración en minutos; por defecto 60."/>
+      <result type="boolean" description="Indica si se ha iniciado."/>
+    </command>
+    <command name="stop awake" code="INAWstop" description="Detiene la sesión.">
+      <result type="boolean"/>
+    </command>
+    <command name="awake is active" code="INAWstat" description="Consulta si el Mac tiene una sesión de iNexoTools.">
+      <result type="boolean"/>
+    </command>
+  </suite>
+</dictionary>
