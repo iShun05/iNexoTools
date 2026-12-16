@@ -354,18 +354,10 @@ private struct CanBadge: View {
                 p.addQuadCurve(to: CGPoint(x: 0.27*w, y: 0.13*h), control: CGPoint(x: 0.14*w, y: 0.19*h))
                 p.closeSubpath()
             }
-            context.fill(body, with: .linearGradient(.init(colors: [fill.opacity(0.70), fill, fill.opacity(0.93)]),
-                startPoint: CGPoint(x: 0.1*w, y: 0), endPoint: CGPoint(x: 0.9*w, y: 0)))
-            context.stroke(body, with: .color(tint.opacity(0.9)), lineWidth: 0.65)
+            context.fill(body, with: .color(fill))
+            context.stroke(body, with: .color(tint.opacity(0.82)), lineWidth: 0.6)
             let rim = Path(roundedRect: CGRect(x: 0.23*w, y: 0.08*h, width: 0.54*w, height: 0.09*h), cornerRadius: 0.7)
             context.fill(rim, with: .color(Color(red: 0.75, green: 0.78, blue: 0.79)))
-            let detail = Path { p in
-                for offset in [0.0, 0.14, 0.28] {
-                    p.move(to: CGPoint(x: (0.32+offset)*w, y: 0.41*h))
-                    p.addLine(to: CGPoint(x: (0.27+offset)*w, y: 0.62*h))
-                }
-            }
-            context.stroke(detail, with: .color(tint), style: StrokeStyle(lineWidth: 0.9, lineCap: .round))
         }
     }
 }
