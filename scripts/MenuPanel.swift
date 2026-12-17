@@ -117,7 +117,8 @@ public func inexoMenuToggle() {
         panel.backgroundColor = .clear
         panel.hasShadow = true
         let background = NSVisualEffectView(frame: NSRect(origin: .zero, size: size))
-        background.material = .popover
+        panel.appearance = NSAppearance(named: .darkAqua)
+        background.material = .hudWindow
         background.blendingMode = .behindWindow
         background.state = .active
         background.wantsLayer = true
@@ -182,16 +183,6 @@ private struct ToolsPanel: View {
             case .settings: return "gearshape"
             }
         }
-
-        var footer: (symbol: String, text: String) {
-            switch self {
-            case .capture, .recent: return ("doc.on.clipboard", "Destino: portapapeles")
-            case .awake: return ("moon", "Perfiles de reposo")
-            case .processes: return ("waveform.path", "Métricas locales")
-            case .mac: return ("macwindow", "Ajustes de macOS")
-            case .settings: return ("gearshape", "Preferencias de iNexoTools")
-            }
-        }
     }
 
     let flags: Int32
@@ -200,16 +191,12 @@ private struct ToolsPanel: View {
     let invoke: (String) -> Void
     @State private var tab: Tab = .capture
     @State private var hoverID: String?
-    private var accent: Color {
-        canTheme ? tab.tint : Color.accentColor
-    }
     private let grid = [
         GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            header
+        VStack(alignment: .leading, spacing: 12) {
             tabs
             Group {
                 switch tab {
@@ -235,32 +222,6 @@ private struct ToolsPanel: View {
         }
     }
 
-    private var header: some View {
-        HStack(spacing: 10) {
-            Group {
-                if canTheme {
-                    CanBadge(fill: Tab.capture.canFill, tint: Tab.capture.tint)
-                        .frame(width: 19, height: 28)
-                } else {
-                    Image(systemName: "slider.horizontal.3")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.primary)
-                }
-            }
-            .frame(width: 35, height: 35)
-            .background(.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 9))
-            .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("iNexoTools").font(.system(size: 17, weight: .semibold))
-                Text("Utilidades de la barra de menús")
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
-            }
-            .accessibilityElement(children: .combine)
-            Spacer()
-        }
-        .layoutPriority(1)
-    }
-
     private var tabs: some View {
         HStack(spacing: 3) {
             ForEach(Tab.allCases, id: \.self) { target in
@@ -282,15 +243,8 @@ private struct ToolsPanel: View {
                     }
                     .frame(maxWidth: .infinity).frame(height: 44)
                     .foregroundStyle(selected ? Color.primary : Color.secondary)
-                    .background(selected ? accent.opacity(0.15) : .clear,
-                                in: RoundedRectangle(cornerRadius: 8))
-                    .overlay {
-                        if selected {
-                            RoundedRectangle(cornerRadius: 8)
-                                .strokeBorder(accent.opacity(0.37), lineWidth: 1)
-                                .allowsHitTesting(false)
-                        }
-                    }
+                    .background(selected ? Color.primary.opacity(0.11) : .clear,
+                                in: RoundedRectangle(cornerRadius: 7))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -301,22 +255,23 @@ private struct ToolsPanel: View {
         }
         .padding(3)
         .layoutPriority(1)
-        .background(.primary.opacity(0.058), in: RoundedRectangle(cornerRadius: 10))
+        .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 9))
     }
 
     private var footer: some View {
         HStack(spacing: 6) {
-            Image(systemName: tab.footer.symbol).accessibilityHidden(true)
-            Text(tab.footer.text)
+            Text("iNexoTools \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
+                .foregroundStyle(.tertiary)
             Spacer()
             Button { invoke("downloads") } label: {
                 Label("Descargas", systemImage: "arrow.down.to.line")
                     .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 6))
+                    .background(.primary.opacity(hoverID == "downloads" ? 0.1 : 0.05), in: RoundedRectangle(cornerRadius: 6))
             }
             .buttonStyle(.plain)
             .foregroundStyle(Color.primary)
             .accessibilityLabel("Abrir Descargas")
+            .onHover { hoverID = $0 ? "downloads" : nil }
         }
         .font(.system(size: 11)).foregroundStyle(.secondary).layoutPriority(1)
     }
@@ -324,7 +279,7 @@ private struct ToolsPanel: View {
     private var capture: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 9) {
-                section("CAPTURAR")
+                section("Capturar")
                 LazyVGrid(columns: grid, spacing: 8) {
                     tile("Área", "viewfinder", "save-area")
                     tile("Ventana", "macwindow", "save-window")
@@ -332,20 +287,20 @@ private struct ToolsPanel: View {
                     tile("En 5 segundos", "timer", "save-delay")
                 }
                 tile("Captura con desplazamiento", "scroll", "scroll-capture")
-                section("TEXTO Y PRIVACIDAD")
+                section("Texto y privacidad")
                 LazyVGrid(columns: grid, spacing: 8) {
                     tile("Extraer texto", "text.viewfinder", "ocr-copy")
                     tile("Capturar y censurar", "rectangle.dashed", "redact-area")
                     tile("Tabla a CSV", "tablecells", "csv-area")
                     tile("Leer QR", "qrcode.viewfinder", "qr-area")
                 }
-                section("GRABAR")
+                section("Grabar")
                 tile("Solo una ventana…", "macwindow", "record-window")
                 LazyVGrid(columns: grid, spacing: 8) {
                     tile("Grabar área", "record.circle", "record")
                     tile("Grabar pantalla", "record.circle.fill", "record-full")
                 }
-                section("VENTANAS FLOTANTES")
+                section("Ventanas flotantes")
                 LazyVGrid(columns: grid, spacing: 8) {
                     tile("Nota flotante", "note.text", "note")
                     tile("Vista en directo", "pip", "pin-window")
@@ -357,7 +312,7 @@ private struct ToolsPanel: View {
 
     private var recent: some View {
         VStack(alignment: .leading, spacing: 8) {
-            section("ÚLTIMA CAPTURA")
+            section("Última captura")
             if flags & 1 == 0 {
                 Text("Aquí aparecerán las acciones de la última captura de esta sesión.")
                     .font(.system(size: 12)).foregroundStyle(.secondary)
@@ -375,12 +330,12 @@ private struct ToolsPanel: View {
 
     private var settings: some View {
         VStack(alignment: .leading, spacing: 7) {
-            section("APLICACIÓN")
+            section("Aplicación")
             tile(flags & 4 != 0 ? "Desactivar inicio automático" : "Activar inicio automático",
                  "power", "login")
             tile("Permiso de grabación de pantalla", "lock.shield", "permissions")
             tile("Diagnóstico", "waveform.path.ecg", "diagnostics")
-            section("ATAJOS DE CAPTURA")
+            section("Atajos de captura")
             LazyVGrid(columns: grid, spacing: 7) {
                 tile("⌘ ⌥ ⇧ 4", "keyboard", "shortcut-1")
                 tile("⌃ ⌥ ⇧ 4", "keyboard", "shortcut-2")
@@ -393,27 +348,22 @@ private struct ToolsPanel: View {
     }
 
     private func section(_ title: String) -> some View {
-        Text(title).font(.system(size: 10, weight: .semibold)).tracking(0.95)
-            .foregroundStyle(.secondary)
+        Text(title).font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.secondary).padding(.top, 2).accessibilityAddTraits(.isHeader)
     }
 
     private func tile(_ title: String, _ symbol: String, _ id: String, active: Bool = true) -> some View {
         Button { invoke(id) } label: {
             HStack(spacing: 8) {
-                Image(systemName: symbol).font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(accent).frame(width: 15).accessibilityHidden(true)
+                Image(systemName: symbol).font(.system(size: 12, weight: .regular))
+                    .foregroundStyle(.secondary).frame(width: 15).accessibilityHidden(true)
                 Text(title).font(.system(size: 12, weight: .medium)).lineLimit(1).minimumScaleFactor(0.84)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 9)
             .frame(height: 31)
-            .background(.primary.opacity(hoverID == id && active ? 0.105 : 0.042),
-                        in: RoundedRectangle(cornerRadius: 8))
-            .overlay {
-                RoundedRectangle(cornerRadius: 8)
-                    .strokeBorder(.primary.opacity(hoverID == id && active ? 0.18 : 0.075), lineWidth: 1)
-                    .allowsHitTesting(false)
-            }
+            .background(.primary.opacity(hoverID == id && active ? 0.1 : 0.045),
+                        in: RoundedRectangle(cornerRadius: 7))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

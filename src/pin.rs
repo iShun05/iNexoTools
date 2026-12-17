@@ -233,6 +233,8 @@ extern "C" fn menu_action(raw: *const c_char) {
             && !native_capture_busy()
         {
             app.exit(0);
+        } else {
+            crate::mac_menu::alert(app, "Termina primero la captura o grabación en curso.");
         }
     } else {
         crate::mac_menu::dispatch(app, id);

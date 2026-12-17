@@ -17,6 +17,7 @@ func readImage(_ path: String) throws -> String {
     return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
 }
 
+alarm(30) // si Vision se cuelga, que no deje la app ocupada para siempre
 do {
     guard CommandLine.arguments.count == 2 else { exit(64) }
     print(try readImage(CommandLine.arguments[1]))

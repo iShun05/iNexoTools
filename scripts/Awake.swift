@@ -561,6 +561,7 @@ enum AwakeProfile: String, CaseIterable, Identifiable {
                             Button("Elegir un archivo del disco…") {
                                 let owner = model
                                 let panel = NSOpenPanel()
+                                NSApp.activate(ignoringOtherApps: true)
                                 panel.title = "Elegir archivo de un disco externo"
                                 panel.message = "Solo se leerá un byte. No se modificará el archivo."
                                 panel.canChooseDirectories = false

@@ -201,7 +201,6 @@ enum MacWindowZone: CaseIterable {
     @State private var fit = MacDockFixes.shared.isFit
     @State private var trusted = AXIsProcessTrusted()
     @State private var status = ""
-    private let tint = Color(red: 0.82, green: 0.42, blue: 0.47)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -225,7 +224,7 @@ enum MacWindowZone: CaseIterable {
                         status = trusted ? "Accesibilidad activa." : "Aún no está activa."
                     }
                 }.controlSize(.small).padding(8)
-                 .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: 9))
+                 .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 9))
             }
             group("Ventanas", icon: "macwindow.on.rectangle") {
                 action("Maximizar ventana activa", "Con Dock y barra de menús visibles", icon: "arrow.up.left.and.arrow.down.right") { status = windows.perform(0) }
@@ -288,26 +287,25 @@ enum MacWindowZone: CaseIterable {
         } catch { status = error.localizedDescription }
     }
 
-    private var divider: some View { Divider().padding(.leading, 35) }
+    private var divider: some View { Divider().padding(.leading, 27) }
     private func group<Content: View>(_ title: String, icon: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Label(title, systemImage: icon)
-                .font(.system(size: 10, weight: .semibold)).textCase(.uppercase).tracking(0.65)
-                .foregroundStyle(.secondary).padding(.leading, 3).accessibilityAddTraits(.isHeader)
+            Text(title)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.secondary).padding(.leading, 2).accessibilityAddTraits(.isHeader)
             VStack(spacing: 0, content: content)
                 .padding(.horizontal, 9)
-                .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 11))
-                .overlay { RoundedRectangle(cornerRadius: 11).strokeBorder(.primary.opacity(0.075)) }
+                .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 9))
         }
     }
     private func row(_ title: String, _ detail: String, icon: String) -> some View {
         HStack(spacing: 9) {
-            Image(systemName: icon).foregroundStyle(tint).font(.system(size: 12, weight: .medium))
-                .frame(width: 23, height: 23).background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+            Image(systemName: icon).foregroundStyle(.secondary).font(.system(size: 12, weight: .regular))
+                .frame(width: 18)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(size: 12, weight: .medium))
-                Text(detail).font(.system(size: 10)).foregroundStyle(.secondary)
+                Text(detail).font(.system(size: 10)).foregroundStyle(.tertiary)
             }
         }.padding(.vertical, 5)
     }
@@ -325,7 +323,7 @@ enum MacWindowZone: CaseIterable {
             Spacer(minLength: 6)
             Toggle(title, isOn: value).labelsHidden()
                 .accessibilityLabel(title).accessibilityHint(detail)
-                .toggleStyle(.switch).controlSize(.mini).tint(tint)
+                .toggleStyle(.switch).controlSize(.mini)
         }
     }
 }

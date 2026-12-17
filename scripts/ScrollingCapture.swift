@@ -5,7 +5,12 @@ import ScreenCaptureKit
 @_cdecl("inexo_scroll_capture")
 public func inexoScrollCapture() {
     DispatchQueue.main.async {
-        guard #available(macOS 14.0, *) else { return }
+        guard #available(macOS 14.0, *) else {
+            let alert = NSAlert()
+            alert.messageText = "La captura con desplazamiento requiere macOS 14 o posterior."
+            alert.runModal()
+            return
+        }
         ScrollCapture.shared.choose()
     }
 }

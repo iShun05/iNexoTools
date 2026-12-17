@@ -32,8 +32,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>iNexoTools</string>
 <key>CFBundleDisplayName</key><string>iNexoTools</string>
 <key>CFBundleIdentifier</key><string>dev.inexo.screenshot</string>
-<key>CFBundleVersion</key><string>14</string>
-<key>CFBundleShortVersionString</key><string>0.9.0</string>
+<key>CFBundleVersion</key><string>15</string>
+<key>CFBundleShortVersionString</key><string>0.10.0</string>
 <key>CFBundleExecutable</key><string>inexotools</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>

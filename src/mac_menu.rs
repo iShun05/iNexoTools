@@ -120,7 +120,7 @@ pub fn menu(app: &App) -> tauri::Result<Menu<tauri::Wry>> {
     )
 }
 
-fn alert(app: &AppHandle, message: &str) {
+pub(crate) fn alert(app: &AppHandle, message: &str) {
     app.dialog()
         .message(message)
         .title("iNexoTools")

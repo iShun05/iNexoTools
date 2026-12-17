@@ -375,7 +375,9 @@ fn main() {
                     let _ = pin::verify_clipboard();
                 }
             }
-            let _ = shortcuts::start(app.handle());
+            if let Err(e) = shortcuts::start(app.handle()) {
+                eprintln!("{e}");
+            }
             #[cfg(target_os = "macos")]
             let menu = {
                 let menu = mac_menu::menu(app)?;
@@ -490,8 +492,16 @@ fn main() {
             }
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("No se pudo iniciar iNexoTools");
+        .build(tauri::generate_context!())
+        .expect("No se pudo iniciar iNexoTools")
+        .run(|_app, event| {
+            // Cerrar el editor no debe cerrar la app de la barra; «Salir» pasa un código y sí sale.
+            if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
+                if code.is_none() {
+                    api.prevent_exit();
+                }
+            }
+        });
 }
 
 #[cfg(test)]
