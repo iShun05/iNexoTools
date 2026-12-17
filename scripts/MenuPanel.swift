@@ -5,6 +5,8 @@ import OSLog
 private typealias MenuAction = @convention(c) (UnsafePointer<CChar>) -> Void
 private typealias MenuState = @convention(c) () -> Int32
 
+private let panelRadius: CGFloat = 17
+
 @_cdecl("inexo_install_menu")
 public func inexoInstallMenu(_ action: @escaping @convention(c) (UnsafePointer<CChar>) -> Void,
                             _ state: @escaping @convention(c) () -> Int32,
@@ -14,6 +16,12 @@ public func inexoInstallMenu(_ action: @escaping @convention(c) (UnsafePointer<C
         _ = AwakeController.shared
         AwakeCommands.shared.install()
         inexoHistoryInitialize()
+        if CommandLine.arguments.contains("--verify-mac-fixes") {
+            macFixesSmokeTest()
+        } else if preview == 0 {
+            _ = MacDockFixes.shared
+            MacFixPreferences.restoreInputIfEnabled()
+        }
         if CommandLine.arguments.contains("--verify-awake") { awakeSmokeTest() }
         let controller = TrayPanel(action: action, state: state, preview: preview != 0)
         TrayPanel.shared = controller
@@ -87,8 +95,8 @@ public func inexoMenuToggle() {
                   frame.minY >= visible.maxY - 50, frame.minY <= screen.frame.maxY else { return nil }
             return frame
         }
-        let size = NSSize(width: min(440, visible.width - 14),
-                          height: min(564, visible.height - 18))
+        let size = NSSize(width: min(462, visible.width - 14),
+                          height: min(594, visible.height - 18))
         let x = min(max((anchor?.midX ?? (visible.maxX - size.width / 2)) - size.width / 2,
                         visible.minX + 6), visible.maxX - size.width - 6)
         let top = min(anchor?.minY ?? visible.maxY, visible.maxY)
@@ -113,7 +121,7 @@ public func inexoMenuToggle() {
         background.blendingMode = .behindWindow
         background.state = .active
         background.wantsLayer = true
-        background.layer?.cornerRadius = 14
+        background.layer?.cornerRadius = panelRadius
         background.layer?.masksToBounds = true
         let content = NSHostingView(rootView: ToolsPanel(flags: state(), size: size, canTheme: Bundle.main.url(forResource: "PersonalCanTheme", withExtension: "flag") != nil) { [weak self] id in
             guard let self else { return }
@@ -140,6 +148,7 @@ private struct ToolsPanel: View {
         case recent = "Reciente"
         case awake = "Reposo"
         case processes = "Procesos"
+        case mac = "Mac"
         case settings = "Ajustes"
 
         var tint: Color {
@@ -148,6 +157,7 @@ private struct ToolsPanel: View {
             case .recent: return Color(red: 0.40, green: 0.72, blue: 0.23)
             case .awake: return Color(red: 0.90, green: 0.48, blue: 0.17)
             case .processes: return Color(red: 0.65, green: 0.47, blue: 0.79)
+            case .mac: return Color(red: 0.88, green: 0.44, blue: 0.50)
             case .settings: return Color(red: 0.22, green: 0.63, blue: 0.78)
             }
         }
@@ -158,7 +168,28 @@ private struct ToolsPanel: View {
             case .recent: return Color(red: 0.13, green: 0.15, blue: 0.13)
             case .awake: return Color(red: 0.97, green: 0.62, blue: 0.27)
             case .processes: return Color(red: 0.72, green: 0.55, blue: 0.86)
+            case .mac: return Color(red: 0.94, green: 0.55, blue: 0.60)
             case .settings: return Color(red: 0.29, green: 0.72, blue: 0.83)
+            }
+        }
+        var symbol: String {
+            switch self {
+            case .capture: return "viewfinder"
+            case .recent: return "clock"
+            case .awake: return "moon"
+            case .processes: return "waveform.path"
+            case .mac: return "macwindow"
+            case .settings: return "gearshape"
+            }
+        }
+
+        var footer: (symbol: String, text: String) {
+            switch self {
+            case .capture, .recent: return ("doc.on.clipboard", "Destino: portapapeles")
+            case .awake: return ("moon", "Perfiles de reposo")
+            case .processes: return ("waveform.path", "Métricas locales")
+            case .mac: return ("macwindow", "Ajustes de macOS")
+            case .settings: return ("gearshape", "Preferencias de iNexoTools")
             }
         }
     }
@@ -170,94 +201,124 @@ private struct ToolsPanel: View {
     @State private var tab: Tab = .capture
     @State private var hoverID: String?
     private var accent: Color {
-        canTheme ? tab.tint : Color(red: 0.32, green: 0.74, blue: 0.58)
+        canTheme ? tab.tint : Color.accentColor
     }
     private let grid = [
         GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)
     ]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                Group {
-                    if canTheme {
-                        CanBadge(fill: Tab.capture.canFill, tint: Tab.capture.tint)
-                            .frame(width: 17, height: 25)
-                    } else {
-                        Image(systemName: "slider.horizontal.3")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(accent)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .background(accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 9))
-                    }
-                }
-                .frame(width: 34, height: 34)
-                .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("iNexoTools").font(.system(size: 15, weight: .semibold))
-                    Text("Pantalla, reposo y procesos").font(.system(size: 11)).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button { tab = .settings } label: {
-                    Image(systemName: "gearshape").font(.system(size: 14, weight: .medium))
-                        .frame(width: 30, height: 30).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .accessibilityLabel("Abrir ajustes")
-            }
-            HStack(spacing: 3) {
-                ForEach(Tab.allCases, id: \.self) { target in
-                    Button { tab = target } label: {
-                        VStack(spacing: 3) {
-                            if canTheme {
-                                CanBadge(fill: target.canFill, tint: target.tint)
-                                    .frame(width: 15, height: 23)
-                                    .rotationEffect(.degrees(-13))
-                                    .accessibilityHidden(true)
-                            }
-                            Text(target.rawValue).font(.system(size: 11, weight: .semibold))
-                                .lineLimit(1)
-                        }
-                        .frame(maxWidth: .infinity).frame(height: canTheme ? 46 : 27)
-                        .foregroundStyle(tab == target ? Color.primary : Color.secondary)
-                        .background(tab == target ? accent.opacity(0.16) : .clear,
-                                    in: RoundedRectangle(cornerRadius: 6))
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(target.rawValue)
-                    .accessibilityAddTraits(tab == target ? .isSelected : [])
-                }
-            }
-            .padding(3)
-            .layoutPriority(1)
-            .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 8))
+        VStack(alignment: .leading, spacing: 11) {
+            header
+            tabs
             Group {
                 switch tab {
                 case .capture: capture
                 case .recent: ScrollView { recent }
                 case .awake: AwakePane(model: AwakeController.shared)
                 case .processes: ProcessesPane()
+                case .mac: ScrollView { MacFixesPane().frame(maxWidth: .infinity, alignment: .leading) }
                 case .settings: ScrollView { settings }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .layoutPriority(0)
             Divider()
-            HStack(spacing: 6) {
-                Image(systemName: "doc.on.clipboard").accessibilityHidden(true)
-                Text(tab == .processes ? "Métricas locales" : "Destino: portapapeles")
-                Spacer()
-                Button("Descargas") { invoke("downloads") }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Color.primary)
-                    .accessibilityLabel("Abrir Descargas")
-            }
-            .font(.system(size: 11)).foregroundStyle(.secondary).layoutPriority(1)
+            footer
         }
-        .padding(14)
+        .padding(15)
         .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .overlay {
+            RoundedRectangle(cornerRadius: panelRadius)
+                .strokeBorder(.primary.opacity(0.13), lineWidth: 1)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Group {
+                if canTheme {
+                    CanBadge(fill: Tab.capture.canFill, tint: Tab.capture.tint)
+                        .frame(width: 19, height: 28)
+                } else {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.primary)
+                }
+            }
+            .frame(width: 35, height: 35)
+            .background(.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 9))
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("iNexoTools").font(.system(size: 17, weight: .semibold))
+                Text("Utilidades de la barra de menús")
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer()
+        }
+        .layoutPriority(1)
+    }
+
+    private var tabs: some View {
+        HStack(spacing: 3) {
+            ForEach(Tab.allCases, id: \.self) { target in
+                let selected = tab == target
+                Button { tab = target } label: {
+                    VStack(spacing: 4) {
+                        if canTheme {
+                            CanBadge(fill: target.canFill, tint: target.tint)
+                                .frame(width: 14, height: 20)
+                                .rotationEffect(.degrees(-11))
+                                .accessibilityHidden(true)
+                        } else {
+                            Image(systemName: target.symbol)
+                                .font(.system(size: 13, weight: .medium))
+                                .accessibilityHidden(true)
+                        }
+                        Text(target.rawValue).font(.system(size: 11, weight: selected ? .semibold : .medium))
+                            .lineLimit(1).minimumScaleFactor(0.82)
+                    }
+                    .frame(maxWidth: .infinity).frame(height: 44)
+                    .foregroundStyle(selected ? Color.primary : Color.secondary)
+                    .background(selected ? accent.opacity(0.15) : .clear,
+                                in: RoundedRectangle(cornerRadius: 8))
+                    .overlay {
+                        if selected {
+                            RoundedRectangle(cornerRadius: 8)
+                                .strokeBorder(accent.opacity(0.37), lineWidth: 1)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(target.rawValue)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityIdentifier("tab-" + target.rawValue.lowercased())
+            }
+        }
+        .padding(3)
+        .layoutPriority(1)
+        .background(.primary.opacity(0.058), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private var footer: some View {
+        HStack(spacing: 6) {
+            Image(systemName: tab.footer.symbol).accessibilityHidden(true)
+            Text(tab.footer.text)
+            Spacer()
+            Button { invoke("downloads") } label: {
+                Label("Descargas", systemImage: "arrow.down.to.line")
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 6))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.primary)
+            .accessibilityLabel("Abrir Descargas")
+        }
+        .font(.system(size: 11)).foregroundStyle(.secondary).layoutPriority(1)
     }
 
     private var capture: some View {
@@ -332,22 +393,27 @@ private struct ToolsPanel: View {
     }
 
     private func section(_ title: String) -> some View {
-        Text(title).font(.system(size: 9, weight: .semibold)).tracking(1.05)
+        Text(title).font(.system(size: 10, weight: .semibold)).tracking(0.95)
             .foregroundStyle(.secondary)
     }
 
     private func tile(_ title: String, _ symbol: String, _ id: String, active: Bool = true) -> some View {
         Button { invoke(id) } label: {
-            HStack(spacing: 7) {
+            HStack(spacing: 8) {
                 Image(systemName: symbol).font(.system(size: 12, weight: .medium))
                     .foregroundStyle(accent).frame(width: 15).accessibilityHidden(true)
-                Text(title).font(.system(size: 11, weight: .medium)).lineLimit(1)
+                Text(title).font(.system(size: 12, weight: .medium)).lineLimit(1).minimumScaleFactor(0.84)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 8)
-            .frame(height: 29)
-            .background(.primary.opacity(hoverID == id ? 0.12 : 0.05),
-                        in: RoundedRectangle(cornerRadius: 7))
+            .padding(.horizontal, 9)
+            .frame(height: 31)
+            .background(.primary.opacity(hoverID == id && active ? 0.105 : 0.042),
+                        in: RoundedRectangle(cornerRadius: 8))
+            .overlay {
+                RoundedRectangle(cornerRadius: 8)
+                    .strokeBorder(.primary.opacity(hoverID == id && active ? 0.18 : 0.075), lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

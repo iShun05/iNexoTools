@@ -125,3 +125,24 @@ usuarios y del sistema, en solo lectura.
 proceso, según el caso. **Forzar** envía SIGKILL después de confirmar. No usa
 privilegios de administrador; verifica la identidad, el momento de inicio y
 el usuario del proceso, y protege procesos del sistema y la propia app.
+
+
+### Ajustes de Mac (0.9)
+
+La pestaña **Mac** del panel de la barra incluye Maximizar ventana activa,
+Maximizar todas, Ordenar por tipo (por pantalla) y Deshacer; solo actúa en
+ventanas normales visibles, no minimizadas ni en pantalla completa. El
+ajuste se hace al pulsar y no necesita grabación de pantalla. Ordenar agrupa
+navegadores, lectura, notas/correo y chat.
+
+También incluye corte y pegado de archivos Finder (⌘X, ⌘V), rueda
+clásica para ratones discretos, aparición instantánea del Dock ya oculto
+y tamaño adaptado a la pantalla. Los interruptores están apagados al inicio
+por defecto. Los ajustes del Dock permiten restaurar los valores previos;
+cambiar uno puede recargar brevemente el Dock. Accesibilidad se solicita
+solo desde el control de permisos para ventanas o entrada. No conviene
+activar las mismas correcciones en dos apps.
+
+Implementación propia, inspirada en [Simple Mac Fixes](https://github.com/apotenza92/simple-mac-fixes).
+Esta versión no replica las miniaturas del Dock, la modificación del botón
+verde, Hyper, el cambio de Spaces ni el control avanzado de brillo/audio.

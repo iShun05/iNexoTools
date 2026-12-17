@@ -17,7 +17,7 @@ xcrun swiftc -O scripts/SensitiveOCR.swift -o "$app/Contents/MacOS/inexo-sensiti
 /usr/bin/codesign --force --sign "$sign_identity" "$app/Contents/MacOS/inexo-sensitive"
 xcrun swiftc -O scripts/AdvancedOCR.swift -o "$app/Contents/MacOS/inexo-advanced-ocr"
 /usr/bin/codesign --force --sign "$sign_identity" "$app/Contents/MacOS/inexo-advanced-ocr"
-xcrun swiftc -O -emit-library -module-name InexoPin scripts/PinBridge.swift scripts/FloatingNote.swift scripts/LoginItem.swift scripts/CaptureCheck.swift scripts/MenuPanel.swift scripts/ClipboardPNG.swift scripts/CaptureFeedback.swift scripts/Awake.swift scripts/AwakeConditions.swift scripts/AwakeCommands.swift scripts/CaptureHistory.swift scripts/ScrollingCapture.swift scripts/WindowRecording.swift scripts/ProcessPanel.swift -o "$app/Contents/MacOS/libInexoPin.dylib"
+xcrun swiftc -O -emit-library -module-name InexoPin scripts/PinBridge.swift scripts/FloatingNote.swift scripts/LoginItem.swift scripts/CaptureCheck.swift scripts/MenuPanel.swift scripts/ClipboardPNG.swift scripts/CaptureFeedback.swift scripts/Awake.swift scripts/AwakeConditions.swift scripts/AwakeCommands.swift scripts/CaptureHistory.swift scripts/ScrollingCapture.swift scripts/WindowRecording.swift scripts/ProcessPanel.swift scripts/MacFixes.swift scripts/MacDockFixes.swift scripts/MacInputFixes.swift -o "$app/Contents/MacOS/libInexoPin.dylib"
 /usr/bin/codesign --force --sign "$sign_identity" "$app/Contents/MacOS/libInexoPin.dylib"
 cp "${INEXO_APP_ICON:-icons/AppIcon.icns}" "$app/Contents/Resources/AppIcon.icns"
 cp "${INEXO_TRAY_ICON:-icons/tray.png}" "$app/Contents/Resources/TrayIcon.png"
@@ -32,8 +32,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>iNexoTools</string>
 <key>CFBundleDisplayName</key><string>iNexoTools</string>
 <key>CFBundleIdentifier</key><string>dev.inexo.screenshot</string>
-<key>CFBundleVersion</key><string>13</string>
-<key>CFBundleShortVersionString</key><string>0.8.1</string>
+<key>CFBundleVersion</key><string>14</string>
+<key>CFBundleShortVersionString</key><string>0.9.0</string>
 <key>CFBundleExecutable</key><string>inexotools</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>

@@ -23,7 +23,7 @@ jobs:
       - run: cargo test --locked
       - if: runner.os == 'macOS'
         run: |
-          xcrun swiftc -typecheck scripts/PinBridge.swift scripts/FloatingNote.swift scripts/LoginItem.swift scripts/CaptureCheck.swift scripts/MenuPanel.swift scripts/ClipboardPNG.swift scripts/CaptureFeedback.swift scripts/Awake.swift scripts/AwakeConditions.swift scripts/AwakeCommands.swift scripts/CaptureHistory.swift scripts/ScrollingCapture.swift scripts/WindowRecording.swift scripts/ProcessPanel.swift
+          xcrun swiftc -typecheck scripts/PinBridge.swift scripts/FloatingNote.swift scripts/LoginItem.swift scripts/CaptureCheck.swift scripts/MenuPanel.swift scripts/ClipboardPNG.swift scripts/CaptureFeedback.swift scripts/Awake.swift scripts/AwakeConditions.swift scripts/AwakeCommands.swift scripts/CaptureHistory.swift scripts/ScrollingCapture.swift scripts/WindowRecording.swift scripts/ProcessPanel.swift scripts/MacFixes.swift scripts/MacDockFixes.swift scripts/MacInputFixes.swift 
           xcrun swiftc -typecheck scripts/ocr-macos.swift
           xcrun swiftc -typecheck scripts/AdvancedOCR.swift
           xcrun swiftc -typecheck scripts/SensitiveOCR.swift
